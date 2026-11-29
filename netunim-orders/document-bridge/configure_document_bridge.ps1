@@ -32,9 +32,9 @@ function Read-Config {
 
 function Existing-Roots($config) {
   $values = New-Object System.Collections.Generic.List[string]
-  if ($config.PSObject.Properties.Name -contains 'roots' -and $config.roots) {
+  if (($null -ne $config.PSObject.Properties['roots']) -and $config.roots) {
     foreach ($item in @($config.roots)) {
-      $value = if ($item -is [string]) { [string]$item } elseif ($item -and $item.PSObject.Properties.Name -contains 'path') { [string]$item.path } else { '' }
+      $value = if ($item -is [string]) { [string]$item } elseif ($item -and ($null -ne $item.PSObject.Properties['path'])) { [string]$item.path } else { '' }
       $value = $value.Trim().Trim('"')
       if ($value -and -not $values.Contains($value)) { $values.Add($value) }
     }
@@ -44,7 +44,7 @@ function Existing-Roots($config) {
 
 function Save-Roots($config, [string[]]$roots) {
   $rows = @($roots | ForEach-Object { [pscustomobject]@{ path = $_ } })
-  if ($config.PSObject.Properties.Name -contains 'roots') { $config.roots = $rows }
+  if (($null -ne $config.PSObject.Properties['roots'])) { $config.roots = $rows }
   else { $config | Add-Member -NotePropertyName roots -NotePropertyValue $rows }
   $driveScope = @($roots | Where-Object { $_ -match '^[a-z]:\\$' }).Count -gt 0
   $config | Add-Member -Force -NotePropertyName allowDriveRoots -NotePropertyValue $driveScope
