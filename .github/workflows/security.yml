@@ -76,30 +76,39 @@ jobs:
           NETUNIM_REQUIRE_CAMOUFOX: '1'
         run: node tests/camoufox_identity_integration.mjs
 
-  codeql:
-    name: CodeQL / ${{ matrix.language }}
+  static-analysis:
+    name: Static code and workflow analysis
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    permissions:
-      actions: read # CodeQL reads workflow run metadata when preparing its SARIF upload.
-      contents: read
-      security-events: write
-    strategy:
-      fail-fast: false
-      matrix:
-        language: [javascript-typescript, python]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066
+      - name: Install checksum-verified analyzers and rules
+        id: install
+        run: |
+          curl -fsSL https://github.com/opengrep/opengrep/releases/download/v2.1.0/opengrep_linux_x86 -o "$RUNNER_TEMP/opengrep"
+          curl -fsSL https://codeload.github.com/semgrep/semgrep-rules/tar.gz/a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2 -o "$RUNNER_TEMP/security-rules.tar.gz"
+          curl -fsSL https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/zizmor.tar.gz"
+          sha256sum --check <<EOF
+          d6a68a84c01a3d8ee933f60847decf1b4d0fd7791a26833b32b95922baf28974  $RUNNER_TEMP/opengrep
+          e5a7ec33035fc7707b87385cb99e1228c76b1604efe5439e92891f3005714cc3  $RUNNER_TEMP/security-rules.tar.gz
+          3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43  $RUNNER_TEMP/zizmor.tar.gz
+          EOF
+          chmod +x "$RUNNER_TEMP/opengrep"
+          mkdir "$RUNNER_TEMP/security-rules"
+          tar -xzf "$RUNNER_TEMP/security-rules.tar.gz" -C "$RUNNER_TEMP/security-rules" --strip-components=1
+          tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$RUNNER_TEMP" zizmor
+      - name: Scan GitHub Actions workflows offline
+        run: '"$RUNNER_TEMP/zizmor" --offline --strict-collection --min-severity high --min-confidence medium --format github .github/workflows'
+      - name: Scan JavaScript, TypeScript, Python and HTML offline
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          python tools/security_static_analysis.py "$RUNNER_TEMP/opengrep" "$RUNNER_TEMP/security-rules" "$RUNNER_TEMP/static-analysis.json"
+      - name: Preserve redacted static analysis results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          languages: ${{ matrix.language }}
-          build-mode: none
-          config-file: .github/codeql.yml
-      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066
-        with:
-          category: /language:${{ matrix.language }}
-          output: .work/codeql
-      - name: Block high and critical security findings
-        run: python tools/security_codeql_gate.py .work/codeql
+          name: static-analysis
+          path: ${{ runner.temp }}/static-analysis.json
+          retention-days: 7
