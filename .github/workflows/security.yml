@@ -81,6 +81,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
+      actions: read # CodeQL reads workflow run metadata when preparing its SARIF upload.
       contents: read
       security-events: write
     strategy:

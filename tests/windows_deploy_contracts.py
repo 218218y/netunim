@@ -513,6 +513,66 @@ class WindowsBankVaultContracts(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "nt", "Production Document Bridge startup runs in the required Windows CI job")
 class WindowsDocumentBridgeRuntimeContracts(unittest.TestCase):
+    def test_configurator_reads_and_saves_search_roots_under_strict_mode(self):
+        configurator = ROOT / 'netunim-orders/document-bridge/configure_document_bridge.ps1'
+        with tempfile.TemporaryDirectory(prefix='document scope spaces ') as scratch:
+            app = Path(scratch)
+            config_path = app / 'config.json'
+            draft_path = app / 'config.setup.json'
+            runner = app / 'run-configurator.ps1'
+            # Load the production functions without opening the interactive WinForms dialog.
+            runner.write_text(r"""
+param($Configurator, $AppRoot, $DraftPath)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 2.0
+$configPath = Join-Path $AppRoot 'config.json'
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$tokens = $null
+$errors = $null
+$script = [System.Management.Automation.Language.Parser]::ParseFile($Configurator, [ref]$tokens, [ref]$errors)
+if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
+foreach ($statement in $script.EndBlock.Statements) {
+  if ($statement -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+      $statement.Name -in @('Decode-UiText', 'Read-Config', 'Existing-Roots', 'Save-Roots')) {
+    . ([scriptblock]::Create($statement.Extent.Text))
+  }
+}
+$config = Read-Config
+$existing = @(Existing-Roots $config)
+Save-Roots $config (@($existing) + 'C:\Documents')
+ConvertTo-Json -InputObject $existing -Compress
+""", encoding='ascii')
+            cases = [
+                ('missing', None, [], {}, True),
+                ('empty object', '{}', [], {}, False),
+                ('legacy and object roots',
+                 json.dumps({'roots': ['C:\\', {}, None, {'path': r'D:\Shared'}, r'D:\Shared'],
+                             'allowDriveRoots': False, 'port': 8766}),
+                 ['C:\\', r'D:\Shared'], {'port': 8766}, True),
+            ]
+            for name, original, existing, other_properties, use_draft in cases:
+                with self.subTest(name=name):
+                    config_path.unlink(missing_ok=True)
+                    draft_path.unlink(missing_ok=True)
+                    if original is not None:
+                        config_path.write_text(original, encoding='utf8')
+                    args = ['-DraftPath', str(draft_path)] if use_draft else []
+                    command = ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+                               '-File', str(runner), '-Configurator', str(configurator), '-AppRoot', str(app), *args]
+                    result = subprocess.run(command, capture_output=True, text=True, encoding='utf8',
+                                            errors='replace', timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual(json.loads(result.stdout), existing)
+                    destination = draft_path if use_draft else config_path
+                    self.assertEqual(json.loads(destination.read_text(encoding='utf8')), {
+                        **other_properties,
+                        'roots': [{'path': root} for root in [*existing, r'C:\Documents']],
+                        'allowDriveRoots': 'C:\\' in existing,
+                    })
+                    if use_draft:
+                        live = config_path.read_text(encoding='utf8') if config_path.exists() else None
+                        self.assertEqual(live, original)
+
     def test_failed_activation_preserves_recovery_until_shutdown_is_confirmed(self):
         source = (ROOT/'netunim-orders/document-bridge/install_document_bridge.bat').read_text(encoding='utf8')
         start = source.index('\n:activate_error\n')
