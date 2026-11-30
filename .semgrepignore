@@ -1,5 +1,0 @@
-# Scan tracked source and test code. Ignore the bundled dependencies and build outputs.
-vendor/
-pdfjs/
-pdfjs-legacy/
-dist/

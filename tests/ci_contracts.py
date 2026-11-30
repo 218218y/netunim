@@ -714,29 +714,29 @@ class GithubGateContracts(unittest.TestCase):
 
 
 class SecurityReportContracts(unittest.TestCase):
-    def test_static_analysis_blocks_serious_findings_and_redacts_source(self):
-        from security_static_analysis import summarize
+    def test_reviewed_codeql_constraint_does_not_exempt_changed_source_or_another_rule(self):
+        import hashlib
+        from security_codeql_gate import reviewed_constraint
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "case.js"
+            target.write_bytes(b"reviewed synthetic source\n")
+            entries = [{"rule": "test/rule", "path": "case.js", "sha256": hashlib.sha256(target.read_bytes()).hexdigest(), "reason": "Synthetic constraint"}]
+            self.assertTrue(reviewed_constraint("test/rule", "case.js", root, entries))
+            self.assertFalse(reviewed_constraint("other/rule", "case.js", root, entries))
+            self.assertFalse(reviewed_constraint("test/rule", "../case.js", root, entries))
+            target.write_bytes(b"changed synthetic source\n")
+            self.assertFalse(reviewed_constraint("test/rule", "case.js", root, entries))
 
-        results = []
-        for confidence, impact, severity in (("HIGH", "MEDIUM", "ERROR"), ("MEDIUM", "HIGH", "ERROR"),
-                                             ("LOW", "HIGH", "ERROR"), ("HIGH", "HIGH", "WARNING")):
-            results.append({"check_id": "temporary.netunim-scan-rules.javascript.synthetic-rule",
-                            "path": "case.js", "start": {"line": 5}, "extra": {
-                                "severity": severity, "metadata": {"confidence": confidence, "impact": impact},
-                                "lines": "synthetic source excerpt",
-                            }})
-        report = summarize({"errors": [], "paths": {"scanned": ["case.js"]}, "results": results})
-        self.assertEqual(report["scanned_files"], 1)
-        self.assertEqual([finding["blocking"] for finding in report["findings"]], [True, True, False, False])
-        self.assertEqual(report["findings"][0]["rule"], "javascript.synthetic-rule")
-        self.assertNotIn("synthetic source excerpt", json.dumps(report))
-
-    def test_static_analysis_rejects_incomplete_results(self):
-        from security_static_analysis import summarize
-
-        for errors, scanned in (([], []), ([{"type": "parse error"}], ["case.js"])):
-            with self.subTest(errors=errors, scanned=scanned), self.assertRaises(ValueError):
-                summarize({"errors": errors, "paths": {"scanned": scanned}, "results": []})
+    def test_codeql_gate_resolves_extension_rules_and_ignores_nonsecurity_diagnostics(self):
+        from security_codeql_gate import high_findings
+        document = {"runs": [{"tool": {"driver": {"rules": []}, "extensions": [{"rules": [
+            {"id": "language/diagnostic"},
+            {"id": "language/medium", "properties": {"security-severity": "6.9"}},
+            {"id": "language/high", "properties": {"security-severity": "7.0"}},
+        ]}]}, "results": [{"ruleId": name} for name in
+                           ("language/diagnostic", "language/medium", "language/high")]}]}
+        self.assertEqual(high_findings(document), [("language/high", "unknown", 0)])
 
 
 if __name__ == "__main__":
