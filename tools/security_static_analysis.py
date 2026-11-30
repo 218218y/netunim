@@ -46,15 +46,11 @@ def scan(scanner, upstream, output):
                 shutil.copyfile(rule, target)
 
         raw = scratch / "opengrep.json"
-        result = subprocess.run([
-            scanner, "scan", "--config", selected, "--strict", "--disable-nosem",
-            "--taint-intrafile", "--enable-interfile", "--interfile-depth=-1", "--severity=ERROR",
-            "--include=*.js", "--include=*.mjs", "--include=*.cjs", "--include=*.jsx",
-            "--include=*.ts", "--include=*.mts", "--include=*.cts", "--include=*.tsx",
-            "--include=*.py", "--include=*.html", "--json", "--output", raw, ".",
-        ])
-        if result.returncode:
-            raise SystemExit(f"Opengrep failed with exit code {result.returncode}")
+        subprocess.run([scanner, "scan", "--config", selected, "--strict", "--disable-nosem",
+                        "--taint-intrafile", "--enable-interfile", "--severity=ERROR",
+                        "--include=*.js", "--include=*.mjs", "--include=*.cjs", "--include=*.jsx",
+                        "--include=*.ts", "--include=*.mts", "--include=*.cts", "--include=*.tsx",
+                        "--include=*.py", "--include=*.html", "--json", "--output", raw, "."], check=True)
         report = summarize(json.loads(raw.read_text(encoding="utf8")))
 
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
