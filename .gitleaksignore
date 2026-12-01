@@ -76,3 +76,8 @@ a8988a7eb4cceebecd7eb31739453ec64cbb8dcf:netunim-orders/site/supabase/config.js:
 72018deb883f91f49bd64e093a5c702edd300ebd:tests/google_oauth_security.test.mjs:generic-api-key:99
 # Browser-only publishable key of the isolated staging project; no server credential.
 86e6f838f83e2d19a7ea00dbe4e5e1dcaecd7514:config/staging-supabase.json:generic-api-key:3
+
+# Reviewed SHA-256 of the public PDF.js annotation-key.svg asset (both workers).
+# Verified against the asset bytes; exact historical fingerprints only.
+609db48ee3769bcae0ab849623c6779f82c0c4cd:netunim-kupa/site/service-worker.js:generic-api-key:400
+609db48ee3769bcae0ab849623c6779f82c0c4cd:netunim-orders/site/service-worker.js:generic-api-key:572
