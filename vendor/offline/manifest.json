@@ -6,7 +6,7 @@
     "machine": "x86_64",
     "libc": "glibc"
   },
-  "npmClosureSha256": "efa4e833539392f9a7fcf7b995158fdea3e2f060f29eff20e07c172581eb6378",
+  "npmClosureSha256": "0a74bf5d5d28e9d689b2b95496c1887d1546eb291eb26dea9db94abae86f1f42",
   "configSemanticSha256": "07fe01a8ca6f4de72c828c3ed0f26bcc13754522ba2c10cbca1aa58c1ca542a9",
   "node": {
     "version": "24.22.2",
@@ -50,18 +50,18 @@
     {
       "lockPath": "node_modules/@eslint-community/regexpp",
       "name": "@eslint-community/regexpp",
-      "version": "4.12.3",
-      "url": "https://registry.npmjs.org/@eslint-community/regexpp/-/regexpp-4.12.3.tgz",
-      "integrity": "sha512-R76UKbvsqI68DJJVTVyqFKqU98CN4+B+acxNfEA2IFarSzP0SjtKf/3+fFiXzTyv5Fj3PxLkGHe2wnVWWMxobQ==",
-      "file": "npm/eslint-community__regexpp-4.12.3.tgz"
+      "version": "4.12.4",
+      "url": "https://registry.npmjs.org/@eslint-community/regexpp/-/regexpp-4.12.4.tgz",
+      "integrity": "sha512-1qH3WeISXHFS8P3QI0lntHlMrlfTh1OarxlRbPNDEkSCqoyXC3apBE7MDyRKOL8HpuW48aQtff30wvEFww/4ww==",
+      "file": "npm/eslint-community__regexpp-4.12.4.tgz"
     },
     {
       "lockPath": "node_modules/@eslint/config-array",
       "name": "@eslint/config-array",
-      "version": "0.23.6",
-      "url": "https://registry.npmjs.org/@eslint/config-array/-/config-array-0.23.6.tgz",
-      "integrity": "sha512-WrTH7nioI9QPY4NZGnsywmecswJdgeq4BCM76qok9VgjTO29ZgUzUvcuJLVPYVQM4uDbaPBU0M33R9DIxI8X3w==",
-      "file": "npm/eslint__config-array-0.23.6.tgz"
+      "version": "0.23.7",
+      "url": "https://registry.npmjs.org/@eslint/config-array/-/config-array-0.23.7.tgz",
+      "integrity": "sha512-Ix1tmZjA7/OmE7ROAfORe83hVnqlDzLpZVHFjHQt5mvLm1U03qMexpaxKqFIL362QV32SoPaZqmKQr3tdqFY2w==",
+      "file": "npm/eslint__config-array-0.23.7.tgz"
     },
     {
       "lockPath": "node_modules/@eslint/config-helpers",
@@ -170,10 +170,10 @@
     {
       "lockPath": "node_modules/@types/estree",
       "name": "@types/estree",
-      "version": "1.0.10",
-      "url": "https://registry.npmjs.org/@types/estree/-/estree-1.0.10.tgz",
-      "integrity": "sha512-lTyOMnOcmRBzdCv6/4zUZCrEhV0xrqQiUZBZtVcbmLHBXKLnN8q89v/wKRF/Q0HbwVsqbIG3o5HDoFl9sduM+g==",
-      "file": "npm/types__estree-1.0.10.tgz"
+      "version": "1.0.11",
+      "url": "https://registry.npmjs.org/@types/estree/-/estree-1.0.11.tgz",
+      "integrity": "sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==",
+      "file": "npm/types__estree-1.0.11.tgz"
     },
     {
       "lockPath": "node_modules/@types/json-schema",
@@ -218,10 +218,10 @@
     {
       "lockPath": "node_modules/brace-expansion",
       "name": "brace-expansion",
-      "version": "5.0.13",
-      "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.13.tgz",
-      "integrity": "sha512-Vh3dmFbc4wZeox7M9I/0L9GfFd83Su4+yCck/OF9Gi/P/dAHn0RT7X4K9R7gMNMhDck3DvhR6QXsnQdjjgwNvQ==",
-      "file": "npm/brace-expansion-5.0.13.tgz"
+      "version": "5.1.2",
+      "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.2.tgz",
+      "integrity": "sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw==",
+      "file": "npm/brace-expansion-5.1.2.tgz"
     },
     {
       "lockPath": "node_modules/cacheable",
@@ -234,10 +234,10 @@
     {
       "lockPath": "node_modules/cross-spawn",
       "name": "cross-spawn",
-      "version": "7.0.6",
-      "url": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
-      "integrity": "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
-      "file": "npm/cross-spawn-7.0.6.tgz"
+      "version": "7.1.2",
+      "url": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz",
+      "integrity": "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==",
+      "file": "npm/cross-spawn-7.1.2.tgz"
     },
     {
       "lockPath": "node_modules/debug",
@@ -274,10 +274,10 @@
     {
       "lockPath": "node_modules/eslint",
       "name": "eslint",
-      "version": "10.15.0",
-      "url": "https://registry.npmjs.org/eslint/-/eslint-10.15.0.tgz",
-      "integrity": "sha512-+5Wg4p+ze3sG1WErYgUO/3H1IQIfFBymVUA0Fo/XTeBOLS6UQIUekpSJ8sdRkn7O7wjh84b55w/roqavH2aScg==",
-      "file": "npm/eslint-10.15.0.tgz"
+      "version": "10.16.0",
+      "url": "https://registry.npmjs.org/eslint/-/eslint-10.16.0.tgz",
+      "integrity": "sha512-Xu3PRLG/wCaZWZ20gkExUcNqL2mWWsXTR+Lln3Sof4Y9WuA678fH9hrlQ8B6UNwbTnsKdDdBYOd2jxtycXVTGQ==",
+      "file": "npm/eslint-10.16.0.tgz"
     },
     {
       "lockPath": "node_modules/eslint-scope",
@@ -386,10 +386,10 @@
     {
       "lockPath": "node_modules/flatted",
       "name": "flatted",
-      "version": "3.4.4",
-      "url": "https://registry.npmjs.org/flatted/-/flatted-3.4.4.tgz",
-      "integrity": "sha512-5+ybhBZANEJxaH3X5evAFatUxLfEHSr7n6kYJ+1Qd0mUqr4eu9gIf6GDbWHf8RJijHrjjO8G+la14SlL2SeS1Q==",
-      "file": "npm/flatted-3.4.4.tgz"
+      "version": "3.5.1",
+      "url": "https://registry.npmjs.org/flatted/-/flatted-3.5.1.tgz",
+      "integrity": "sha512-qzp88St5qssOkS6hnWEvsFqE6SGoQtamMc6ghNo2s2idGn3rvHl/mdmLKQr5egZeVcqHfVCXtPoY+DP0flzPTg==",
+      "file": "npm/flatted-3.5.1.tgz"
     },
     {
       "lockPath": "node_modules/glob-parent",
@@ -402,10 +402,10 @@
     {
       "lockPath": "node_modules/globals",
       "name": "globals",
-      "version": "17.14.0",
-      "url": "https://registry.npmjs.org/globals/-/globals-17.14.0.tgz",
-      "integrity": "sha512-UtdkTVyAJePQv0J2M9Xe4L0ruNSDV314XiIJsADI2Zf40bcdAonE/D/OhAU8AT99oij9mhLByb+NvA3QWZYgCg==",
-      "file": "npm/globals-17.14.0.tgz"
+      "version": "17.15.0",
+      "url": "https://registry.npmjs.org/globals/-/globals-17.15.0.tgz",
+      "integrity": "sha512-OyBOdPnzu9B2lFpums9/4wcyNHx4haAxY2X5PgO9LqCvXJgKYMMr/1y4TU7om/vTy4eYqRsVes1ZTJEJYKap8Q==",
+      "file": "npm/globals-17.15.0.tgz"
     },
     {
       "lockPath": "node_modules/hashery",
