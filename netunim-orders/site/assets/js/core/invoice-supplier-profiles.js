@@ -81,6 +81,13 @@ export const INVOICE_SUPPLIER_PROFILES=Object.freeze([
     "normalizationEvidence": "user-confirmed-source-number-2026-10-27"
   },
   {
+    "id": "perfect",
+    "title": "פרפקט ישנים טוב חיים חכם",
+    "issuerTaxHash": "3ba23d819765cf095e9f2a336ef1d7ca336ccdb499789c8aee11bd86ff296d31",
+    "aliases": ["פרפקט ישנים טוב חיים חכם"],
+    "layout": "priority"
+  },
+  {
     "id": "cocktail",
     "title": "צ.ד. קוקטייל",
     "issuerTaxHash": "4ea2a48a89e99699f3d5ae50253ed265790f8292c5bba3b30e58a04d10c80b85",

@@ -282,11 +282,64 @@ MULTI = PREFIX.replace(' let uiFeature=createMorningExpenseIntake(ports);', r"""
  uiFeature.runtime.dispose();await settle();return {splitCalls,parts:2,posts,uploads};
 })()"""
 
+SCAN = PREFIX + r"""
+ const settle=()=>uiFeature.runtime.drain();click('toggle');await settle();
+ // Three distinct image-only pages, so a text match cannot validate the split.
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R 6 0 R 9 0 R] /Count 3 >>'];
+ const paint='q 240 0 0 340 30 30 cm /Scan Do Q';
+ for(const [index,shade] of ['22','88','EE'].entries()){
+  const page=3+index*3;
+  objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /XObject << /Scan '+(page+2)+' 0 R >> >> /Contents '+(page+1)+' 0 R >>',
+   '<< /Length '+paint.length+' >>\nstream\n'+paint+'\nendstream',
+   '<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /ASCIIHexDecode /Length 3 >>\nstream\n'+shade+'>\nendstream');
+ }
+ let pdf='%PDF-1.4\n';const offsets=[];
+ for(const [index,object] of objects.entries()){offsets.push(pdf.length);pdf+=(index+1)+' 0 obj\n'+object+'\nendobj\n';}
+ const xref=pdf.length;
+ pdf+='xref\n0 12\n0000000000 65535 f \n'+offsets.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 12 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';
+ ports.files.extract=async(...args)=>(await import('./assets/js/domains/finance/invoice-pdf.js')).extractInvoicePdf(...args);
+ ports.files.recognize=async(...args)=>(await import('./assets/js/core/invoice-recognition.js')).recognizeInvoice(...args);
+ let fail=true,splitCalls=0;
+ ports.files.split=async(...args)=>{splitCalls++;if(fail)throw Error('invoice_split_output_invalid');return (await import('./assets/js/domains/finance/invoice-pdf-split.js')).splitInvoicePdf(...args)};
+ await uiFeature.actions['morning-expense-files']({files:[new File([pdf],'scan.pdf',{type:'application/pdf'})]});await settle();
+ const lookup=selector=>fixture.querySelector(selector),number=()=>lookup('[data-expense-field="number"]');
+ const png=async()=>{
+  const image=lookup('[data-expense-pdf-preview] img');await image.decode();
+  const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+  const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);return ctx.getImageData(canvas.width>>1,canvas.height>>1,1,1).data[0];
+ };
+ check(lookup('[data-recognition-outcome="no_usable_text"]'),'scan unexpectedly contained recognized text');
+ const button=lookup('[data-expense-command="split-pages"]');
+ check(button&&!button.disabled&&button.getBoundingClientRect().top>lookup('input[type="file"]').closest('label').getBoundingClientRect().top,'manual split is missing below the file picker');
+ check(!lookup('[data-expense-command="split-invoices"]'),'manual split relies on the invoice identity button');
+ const original=[];
+ for(let n=0;n<3;n++){if(n){click('pdf-next');await settle();}original.push(await png());}
+ check(new Set(original).size===3,'scan fixture pages are visually indistinguishable');
+ number().value='manual-edit';number().dispatchEvent(new Event('input',{bubbles:true}));
+ confirmWait=Promise.resolve(false);click('split-pages');await settle();confirmWait=null;
+ check(splitCalls===0&&number().value==='manual-edit','cancelled split lost the manual draft');
+ click('split-pages');await settle();
+ check(splitCalls===1&&number().value==='manual-edit'&&lookup('.morning-expense-source>b').textContent==='scan.pdf','failed split replaced the source or draft');
+ fail=false;click('split-pages');await settle();
+ check(splitCalls===2&&fixture.querySelectorAll('.morning-expense-queue li').length===3,'successful split did not queue every page');
+ for(let n=0;n<3;n++){
+  if(n){lookup('[data-expense-command="choose-file"][data-expense-index="'+n+'"]').click();await settle();}
+  check(lookup('.morning-expense-source>b').textContent==='scan - '+(n+1)+'.pdf','split selected the wrong source');
+  check(await png()===original[n]&&lookup('[data-expense-pdf-preview]').textContent.includes('עמוד 1 מתוך 1'),'split changed page content or order');
+  check(!lookup('[data-expense-command="split-pages"]')&&!number().value,'single page retained the split control or a different page draft');
+  number().value='manual-'+n;number().dispatchEvent(new Event('input',{bubbles:true}));
+ }
+ lookup('[data-expense-command="choose-file"][data-expense-index="0"]').click();await settle();
+ check(number().value==='manual-0'&&posts===0&&uploads===0,'split mixed the drafts or submitted a source');
+ uiFeature.runtime.dispose();await settle();return {pages:original.length,posts,uploads};
+})()"""
+
 if __name__ == '__main__':
     with BrowserSession(ROOT/'netunim-orders/site', 'morning-expense-local') as browser:
         for width in [1440, 390]:
             browser.call('Emulation.setDeviceMetricsOverride', {'width':width,'height':1100,'deviceScaleFactor':1,'mobile':width<800})
             print('PASS multi-invoice guard, cancellation, atomic split and independent recognition:',browser.evaluate(MULTI,timeout=45),flush=True)
+            print('PASS image-only PDF split, page order and independent manual drafts:',browser.evaluate(SCAN,timeout=45),flush=True)
             result = browser.evaluate(SCENARIO, timeout=45)
             assert result['posts'] == 1 and result['uploads'] == 2, result
             print('PASS local invoice review, canonical fields, exact VAT, duplicate protection and OCR separation:', result, flush=True)

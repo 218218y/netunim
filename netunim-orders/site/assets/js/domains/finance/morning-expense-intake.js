@@ -17,7 +17,7 @@ import {createExpenseSupplierForm} from './morning-expense-supplier-create.js';
 import {createExpenseHistory} from './morning-expense-history.js';
 import {createExpenseRecent} from './morning-expense-recent.js';
 import {createExpenseRecentCache} from './morning-expense-recent-cache.js';
-import {createExpenseFileQueue} from './morning-expense-file-queue.js';
+import {createExpenseFileQueue, EXPENSE_FILE_QUEUE_LIMIT} from './morning-expense-file-queue.js';
 import {createExpenseOcrReview, ocrFileHash} from './morning-expense-ocr.js';
 import {createExpenseLocalReview, applyExpenseLocalProposal} from './morning-expense-local.js';
 import {createExpensePdfPreview} from './morning-expense-pdf-preview.js';
@@ -40,6 +40,7 @@ export function createMorningExpenseIntake({request:sendRequest, captureRead, ca
   let expanded = false, catalog = null, busy = false, generation = 0, reading = null, message = '', result = null, operationId = '', fileAttempted = false;
   let queue = [], selected = null, previewUrl = '', reconciliationId = '', favorites = [], extraExpenses = [], preferences = null, lastAmountField = '', draft = defaults();
   let editVersion = 0,sourceReason='',fileNotice='';
+  let splitting = null;
   let edited = false,advanceReady=false,completionNotice='',announceNext=null;
   const workDrafts = new Map();
   const hasValues = (values=draft) => ['number','net','vat','gross','description','allocationNumber'].some(key=>!!values[key]);
@@ -87,7 +88,7 @@ export function createMorningExpenseIntake({request:sendRequest, captureRead, ca
   function clear() {
     progress.reset();documentViewer.reset();batch.reset();announceNext=null;
     environmentChanged = false; fileQueue.reset(); sources.reset();workDrafts.clear();edited=false;advanceReady=false;completionNotice='';sourceReason='';fileNotice='';
-    local.reset(); pdfPreview.reset(); editVersion++;
+    splitting?.abort(); local.reset(); pdfPreview.reset(); editVersion++;
     reading?.abort(); reading = null; generation++; catalog = null; busy = false; message = ''; result = null; operationId = ''; fileAttempted = false;
     supplierForm.reset();supplierPicker.reset(); history.reset(); recent.reset(); ocr.reset(); reporting.reset(); queue = []; selected = null; reconciliationId = ''; lastAmountField = ''; favorites = []; extraExpenses = []; preferences = null; releasePreview(); draft = defaults();
   }
@@ -124,7 +125,7 @@ export function createMorningExpenseIntake({request:sendRequest, captureRead, ca
     editVersion:() => editVersion, onProposal:proposal => pdfPreview.setFields(proposal?.fields),
     onReady:({outcome,focus}) => {if(expenseRecognitionReady(host(),{outcome,focus,toast,advance:!!announceNext&&announceNext===selected,review}))announceNext=null;},
     apply:(proposal, check) => applyExpenseLocalProposal(proposal, check, applySuggestions), render, run:tasks.run, canStart:() => !!catalog && !operationId && !environmentChanged, canApply:() => !busy && !operationId && !environmentChanged, ocrActive:ocr.active, confirmDialog});
-  const pdfPreview = createExpensePdfPreview({capture,run:tasks.run,isActive:active});
+  const pdfPreview = createExpensePdfPreview({capture,run:tasks.run,isActive:active,onPageCount:render});
   const documentViewer=createExpenseDocumentViewer({request,capture,run:tasks.run,isActive:active,report:updateMessage,validate:files.validate});
   const sources=createExpenseSourceSupport({files,request,capture,run:tasks.run,capabilities:()=>catalog?.capabilities,
     selected:()=>selected,proposal:local.snapshot,confirmDialog,isActive:active,isBusy:()=>busy||batch.running()});
@@ -155,7 +156,10 @@ export function createMorningExpenseIntake({request:sendRequest, captureRead, ca
         invalid_expense_reporting_period:'חודש הדיווח חייב להשתייך לתקופה הנבחרת, לא להיות עתידי ולא להקדים את חודש החשבונית.',
         expense_reporting_confirmation_required:'יש לאשר במפורש את השיוך לחודש דיווח מאוחר מחודש החשבונית.',
         morning_expense_p_profiles_unverified:'שתי זהויות ספקי P עדיין לא אומתו מול Morning.',
-        morning_expense_p_unverified:'חשבוניות P ייקלטו ב־Morning עד לאימות המסלול.'
+        morning_expense_p_unverified:'חשבוניות P ייקלטו ב־Morning עד לאימות המסלול.',
+        invoice_split_plan_invalid:'לא ניתן לפצל את ה־PDF במסגרת מגבלת 20 העמודים. קובץ המקור נשאר בתור.',
+        invoice_split_output_invalid:'אחד העמודים לא נשמר כקובץ PDF תקין. קובץ המקור נשאר בתור.',
+        invoice_split_timeout:'הפיצול הגיע למגבלת הזמן. קובץ המקור נשאר בתור.'
       })[error.message] || error.message || 'הפעולה לא הושלמה.'; return false; }
       finally { if (generation === epoch && active()) {
         if(!batch.running())progress.reset();busy=false;
@@ -301,18 +305,33 @@ export function createMorningExpenseIntake({request:sendRequest, captureRead, ca
 
     });
   }
-  function splitInvoices() {
-    if (busy || operationId || environmentChanged || !files.split || !local.splitPlan()) return false;
+  function manualSplitPageCount() {
+    const pages = pdfPreview.pageCount();
+    return files.split && selected?.type === 'application/pdf' && !operationId && !fileAttempted &&
+      !ocr.active() && local.canSplit() && !local.splitPlan() && pages >= 2 && pages <= EXPENSE_FILE_QUEUE_LIMIT ? pages : 0;
+  }
+  function splitInvoices(manual = false) {
+    if (busy || operationId || fileAttempted || environmentChanged || ocr.active() || !files.split || !local.canSplit()) return false;
+    const pageCount = manual ? manualSplitPageCount() : 0, plan = manual ? null : local.splitPlan();
+    if (!plan && !pageCount) return false;
     return run(async () => {
-      const source = selected, plan = local.splitPlan(), base = capture(), version = editVersion;
+      const source = selected, base = capture(), version = editVersion;
       const check = () => {base();if (selected !== source || version !== editVersion) throw Error('המסמך או הטופס השתנו. יש לבדוק מחדש את הפיצול.');};
       const existing=[...new Set([...queue,...batch.files()])].filter(item=>item!==source);
-      const prepared=await prepareExpenseSplit({source,plan,files,confirmDialog,check,prepareQueue:fileQueue.prepare,existing});check();if(!prepared)return false;
+      const controller = new AbortController(); splitting = controller;
+      let prepared;
+      try {
+        prepared = await prepareExpenseSplit({source,plan,pageCount,files,confirmDialog,check,signal:controller.signal,prepareQueue:fileQueue.prepare,existing});
+        check();
+      } finally { if (splitting === controller) splitting = null; }
+      if (!prepared) return false;
       const {accepted,duplicates}=prepared;
       batch.invalidate(source);workDrafts.delete(source);local.reset();pdfPreview.reset();releasePreview();selected=null;
       queue=[...queue.filter(item=>item!==source),...accepted];draft=defaults();edited=false;
-      selectNextFile({saveCurrent:false});
-      message=`ה־PDF פוצל ונבדק: ${accepted.length} חשבוניות נוספו לתור${duplicates.length?`, ${duplicates.length} חלקים זהים כבר נמצאים בתור`:''}. יש לבדוק ולאשר כל חשבונית בנפרד.`;
+      selectNextFile({saveCurrent:false,target:manual ? accepted[0] : null});
+      const duplicateNote = duplicates.length ? ` · ${duplicates.length} חלקים זהים כבר בתור` : '';
+      fileNotice = manual ? `הסריקה חולקה לקובצי PDF. נוספו לתור ${accepted.length} עמודים${duplicateNote}. בחרו עמוד והקלידו את פרטי ההוצאה שלו בנפרד.` : '';
+      message = manual ? '' : `ה־PDF פוצל ונבדק. נוספו לתור ${accepted.length} חשבוניות${duplicateNote}. יש לבדוק ולאשר כל חשבונית בנפרד.`;
     });
   }
   function selectNextFile({saveCurrent=true,preserveDraft=false,carryPreferences=false,target=null}={}) {
@@ -617,7 +636,7 @@ export function createMorningExpenseIntake({request:sendRequest, captureRead, ca
     warningsMarkup:() => local.warningsMarkup(catalog?.suppliers.find(row => row.id === draft.supplierId)?.taxId, draft)});
   const markup = createExpenseIntakeView(() => ({
     busy,operationId,environmentChanged,expanded,completionNotice,reporting,catalog,draft,eligibilityFor,
-    message,progress,ocr,batch,sources,recent,history,local,pdfPreview,selected,previewUrl,fileAttempted,queue,fileNotice,
+    message,progress,ocr,batch,sources,recent,history,local,pdfPreview,selected,previewUrl,fileAttempted,queue,fileNotice,manualSplitPages:manualSplitPageCount(),
     supplierPicker,supplierForm,favorites,sourceExpenses,sanityMessage,vatRate,review,dateEditorMarkup,result,sourceReason,fileQueue,reconciliationId
   }));
 
@@ -633,7 +652,7 @@ export function createMorningExpenseIntake({request:sendRequest, captureRead, ca
     'pdf-match-prev':pdfPreview.previousMatch, 'pdf-match-next':pdfPreview.nextMatch, 'pdf-target':pdfPreview.target,
     'pdf-zoom-in':pdfPreview.zoomIn, 'pdf-zoom-out':pdfPreview.zoomOut,
     'local-start':() => busy ? false : local.start(), 'local-fill':() => busy ? false : local.fill(),
-    'split-invoices':splitInvoices,
+    'split-invoices':() => splitInvoices(), 'split-pages':() => splitInvoices(true),
     'ocr-start':async () => {if (busy || local.multiple() || local.pending()) return false; local.reset(); const value = await ocr.start(); if (!ocr.active()) local.start(); return value;},
     'ocr-status':ocr.status, 'ocr-fill':ocr.fill, 'ocr-defer':ocr.defer, 'ocr-resume':element => {if (busy) return false; local.reset(); return ocr.resume(element);},
     ...history.commands, 'recent-refresh':recent.load, 'recent-cancel':recent.cancel,
@@ -658,6 +677,6 @@ export function createMorningExpenseIntake({request:sendRequest, captureRead, ca
     'morning-expense-paste':(_, event) => {if (!event.clipboardData?.files.length) return false; event.preventDefault(); return chooseFiles(event.clipboardData.files);},
   };
   return {markup, actions, runtime:{isPending:tasks.isPending, drain:tasks.drain, hasUnsavedWork,dispose:() => {
-    local.reset();pdfPreview.reset();if(!tasks.close())return false;globalThis.removeEventListener?.('beforeunload',beforeUnload);clear();recentCache.close();unsubscribe();return true;
+    splitting?.abort();local.reset();pdfPreview.reset();if(!tasks.close())return false;globalThis.removeEventListener?.('beforeunload',beforeUnload);clear();recentCache.close();unsubscribe();return true;
   }}};
 }

@@ -2,7 +2,7 @@ import {esc} from '../../core/values.js';
 import {invoiceHighlightTargets,invoiceHighlightRects} from '../../core/invoice-highlights.js';
 
 // Raster-only preview and source-coordinate overlays. No PDF actions or forms.
-export function createExpensePdfPreview({capture,run,isActive,host=()=>document.querySelector('[data-morning-expense-intake]')}) {
+export function createExpensePdfPreview({capture,run,isActive,onPageCount=()=>{},host=()=>document.querySelector('[data-morning-expense-intake]')}) {
   let source=null,revision=0,controller=null,image='',page=1,pages=0,pending=false,message='';
   let targets=[],current=0,viewportModel=null,focusAfterDraw=false,zoom=1;
   function release(){if(image)URL.revokeObjectURL(image);image='';viewportModel=null;}
@@ -58,6 +58,7 @@ export function createExpensePdfPreview({capture,run,isActive,host=()=>document.
     if(!source||pending||!isActive())return false;
     const renderingController=new AbortController();controller=renderingController;
     const signal=renderingController.signal,epoch=revision,file=source.file,base=capture();
+    const previousCount=pages;
     pending=true;message='טוען תצוגת עמוד…';update();
     return run(async()=>{
       let task=null,renderTask=null,pdfPage=null,canvas=null,destroyed=null;
@@ -94,6 +95,7 @@ export function createExpensePdfPreview({capture,run,isActive,host=()=>document.
         try{await Promise.race([destroy(),new Promise(resolve=>{cleanupTimer=setTimeout(resolve,2000);})]);}finally{clearTimeout(cleanupTimer);}
         if(epoch===revision){
           pending=false;if(signal.aborted)message='התצוגה נעצרה. ניתן לבחור את הקובץ מחדש.';update(true);
+          if(pages!==previousCount)onPageCount();
           if(focusAfterDraw){focusAfterDraw=false;goTarget(current);}
         }
       }
@@ -108,7 +110,7 @@ export function createExpensePdfPreview({capture,run,isActive,host=()=>document.
   }
   function match(delta){return targets.length?goTarget((current+delta+targets.length)%targets.length):false;}
   function resize(delta){zoom=Math.max(1,Math.min(2,zoom+delta));update(true);return true;}
-  return {select,reset,markup,setFields,previous:()=>move(-1),next:()=>move(1),
+  return {select,reset,markup,setFields,pageCount:()=>pages,previous:()=>move(-1),next:()=>move(1),
     previousMatch:()=>match(-1),nextMatch:()=>match(1),target:element=>goTarget(Number(element.dataset.pdfTarget)),
     field:key=>goTarget(targets.findIndex(target=>target.key===key)),
     zoomIn:()=>resize(.25),zoomOut:()=>resize(-.25)};

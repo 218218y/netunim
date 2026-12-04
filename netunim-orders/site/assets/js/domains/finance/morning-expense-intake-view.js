@@ -6,7 +6,7 @@ import {expenseQueueMarkup} from './morning-expense-review-view.js';
 export function createExpenseIntakeView(readModel) {
   return function markup() {
     const {busy,operationId,environmentChanged,expanded,completionNotice,reporting,catalog,draft,eligibilityFor,
-      message,progress,ocr,batch,sources,recent,history,local,pdfPreview,selected,previewUrl,fileAttempted,queue,fileNotice,
+      message,progress,ocr,batch,sources,recent,history,local,pdfPreview,selected,previewUrl,fileAttempted,queue,fileNotice,manualSplitPages,
       supplierPicker,supplierForm,favorites,sourceExpenses,sanityMessage,vatRate,review,dateEditorMarkup,result,sourceReason,fileQueue,reconciliationId} = readModel();
     const disabled = busy || !!operationId || environmentChanged;
 
@@ -36,6 +36,8 @@ export function createExpenseIntakeView(readModel) {
       <label class="morning-expense-drop ${selected?'compact':''}"><span>בחירת קובצי מקור · גרירה או הדבקה</span>${selected?'':'<span class="morning-expense-drop-hint">בחרו חשבוניות להצגה ולזיהוי לצד הטופס</span>'}<input type="file" aria-label="בחירת קובצי מקור להוצאה" ${operationId?'':'multiple'} accept="application/pdf,image/jpeg,image/png"
         data-change="morning-expense-files" ${busy||environmentChanged||fileAttempted&&!result?.sourcePending||operationId&&!result?.verified?'disabled':''}></label>
       <small>PDF, JPG או PNG עד 20MB לקובץ · הקבצים נשארים בזיכרון עד להעלאה. ${queue.length ? `${queue.length} נוספים בתור` : ''}</small>
+      ${manualSplitPages ? `<div class="morning-expense-toolbar"><button type="button" class="btn" data-action="morning-expense-command"
+        data-expense-command="split-pages" ${disabled?'disabled':''}>פיצול PDF לעמודים (${manualSplitPages})</button></div>` : ''}
       <p class="morning-expense-notice" role="status" data-expense-file-notice ${fileNotice?'':'hidden'}>${esc(fileNotice)}</p>
       ${local.markup()}
       ${selected ? `<b>${esc(selected.name)}</b>${selected.type === 'application/pdf' ? pdfPreview.markup() : `<img src="${esc(previewUrl)}" alt="חשבונית מקור לבדיקה">`}` : '<p>בחר קובץ להצגתו לצד השדות.</p>'}

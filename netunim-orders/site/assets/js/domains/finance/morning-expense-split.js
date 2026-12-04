@@ -1,14 +1,21 @@
-export async function prepareExpenseSplit({source,plan,files,confirmDialog,check,prepareQueue,existing}) {
-  const approved=await confirmDialog('פיצול PDF לכמה חשבוניות',
-    `נמצאו ${plan.pages.length} עמודים עם מספרי חשבוניות שונים. הקובץ יפוצל מקומית, וכל חלק ייבדק מחדש וייכנס לתור. פרטי הטופס הנוכחי יוחלפו; לא תישמר ולא תישלח הוצאה בשלב זה.`,{confirmText:'פיצול והכנה לבדיקה'});
-  check();if(!approved)return null;
-  const split=await files.split(source.file,plan.pages.map(row=>row.page),{check});check();
-  if(!Array.isArray(split)||split.length!==plan.pages.length)throw Error('הפיצול לא החזיר את כל החשבוניות. המקור נשאר בתור.');
-  // Keep the original until every output has been read and its identity checked.
-  for(let index=0;index<split.length;index++){
-    const extracted=await files.extract(split[index],{check});check();
-    const recognized=await files.recognize(extracted);check();
-    if(extracted.pages.length!==1||recognized.documents?.blocked||recognized.fields.invoiceNumber.rawNumber!==plan.pages[index].number||recognized.fields.documentType.value!==plan.pages[index].documentType)throw Error('לא ניתן לאמת את כל חלקי הפיצול. המקור נשאר בתור; יש לפצל ידנית.');
+export async function prepareExpenseSplit({source,plan,pageCount,files,confirmDialog,check,signal,prepareQueue,existing}) {
+  const pageNumbers = plan ? plan.pages.map(row => row.page) : Array.from({length:pageCount}, (_, index) => index + 1);
+  const approved = await confirmDialog(plan ? 'פיצול PDF לכמה חשבוניות' : 'פיצול PDF לפי עמודים', plan ?
+    `נמצאו ${pageNumbers.length} עמודים עם מספרי חשבוניות שונים. כל עמוד ייבדק מחדש וייכנס לתור. השדות בטופס יתאפסו לאחר הפיצול.` :
+    `יש לוודא שכל עמוד הוא מסמך נפרד. הפיצול יוסיף ${pageNumbers.length} קובצי PDF לתור המקומי, לפי סדר העמודים. השדות בטופס יתאפסו ותוכלו להקליד הוצאה לכל עמוד.`,
+  {confirmText:plan ? 'פיצול והכנה לבדיקה' : 'פיצול לעמודים'});
+  check(); if (!approved) return null;
+  const split = await files.split(source.file,pageNumbers,{check,signal}); check();
+  if (!Array.isArray(split) || split.length !== pageNumbers.length) throw Error('הפיצול לא החזיר את כל העמודים. המקור נשאר בתור.');
+  if (plan) {
+    // Verify recognized identities before replacing the combined source.
+    for (const [index, file] of split.entries()) {
+      const extracted = await files.extract(file,{check,signal}); check();
+      const recognized = await files.recognize(extracted); check();
+      const expected = plan.pages[index];
+      if (extracted.pages.length !== 1 || recognized.documents?.blocked || recognized.fields.invoiceNumber.rawNumber !== expected.number ||
+        recognized.fields.documentType.value !== expected.documentType) throw Error('לא ניתן לאמת את כל חלקי הפיצול. המקור נשאר בתור.');
+    }
   }
-  const prepared=await prepareQueue(split,existing,check);check();return prepared;
+  const prepared = await prepareQueue(split,existing,check); check(); return prepared;
 }

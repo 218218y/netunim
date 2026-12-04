@@ -135,6 +135,30 @@ test('older overlapping summary labels are profile-scoped and retain the origina
  assert.equal(other.fields.gross.value,null,'an unrelated supplier cannot use the legacy template keys');
 });
 
+test('the Perfect Priority printout uses its invoice header and explicit totals, preserving the printed SI number',async()=>{
+ const {INVOICE_SUPPLIER_PROFILES}=await import('../netunim-orders/site/assets/js/core/invoice-supplier-profiles.js');
+ const perfect=INVOICE_SUPPLIER_PROFILES.find(row=>row.id==='perfect');
+ const rows=[
+  [perfect.title,450,17],['עוסק מורשה: '+tax,507,58],['לכבוד:',560,94],
+  ['תאריך חשבונית: 15/10/26',83,94],['תאריך הדפסה: 16/10/26',87,103],['מספר תעודה: SI260012345',76,122],
+  ['מספר תיק במע"מ: '+buyer,485,160],['חשבונית מס מרכזת SI260012345 - מקור (מסמך ממוחשב)',175,255],
+  ['סה"כ מחיר',52,297],['1,111.11',94,312],['מחיר כולל',206,401],['6,000.00',94,401],
+  ['מע"מ',220,416],['(18.00%)',188,416],['1,080.00',94,416],
+  ['סה"כ מחיר',202,430],['7,080.00 ש"ח',77,430],['סה"כ נותר לתשלום',176,444],['1,000.00',94,444],
+  ['מספר הקצאה: 123451234',497,460],['20261015123456789',400,460],
+ ];
+ const recognized=await recognizeInvoice({hasText:true,pages:[page(rows)]},{profiles:[{...perfect,issuerTaxHash:hash}]});
+ assert.equal(recognized.profile,'perfect');
+ const {supplier,invoiceNumber,documentType,date,net,vat,gross,allocationNumber,currency}=recognized.fields;
+ assert.equal(supplier.value,tax);
+ assert.equal(invoiceNumber.rawNumber,'SI260012345');
+ assert.equal(invoiceNumber.suggestedNumber,invoiceNumber.rawNumber);
+ assert.equal(invoiceNumber.status,'review');
+ assert.deepEqual([documentType.value,date.value,net.value,vat.value,gross.value,allocationNumber.value,currency.value],
+  [305,'2026-10-15',600000,108000,708000,'123451234','ILS']);
+ assert.ok([net,vat,gross].every(amount=>amount.status==='verified'&&amount.method==='label_geometry'));
+});
+
 test('side-by-side issuer columns require issuer identity on the left and exclude the buyer column',async()=>{
  const head=[['ספק בדיקה',50,150],[tax,90,185],['לכבוד',450,150],[buyer,450,185],['חשבונית מס / קבלה',250,90],['000789',180,90],['14/03/2026',480,92]];
  const result=await recognize([page([...head,...totals()])],{layout:'morning',issuerRegion:'left-column'});

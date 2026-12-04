@@ -150,6 +150,7 @@ export function createExpenseLocalReview({files, request, capabilities, capture,
   }
   return {start, fill:() => fill(true), reset, markup, preflight, blocked, available,warnings,warningsMarkup,
     multiple:() => proposal?.documents?.blocked === true,
+    canSplit:() => !pending && !sourceConflict,
     splitPlan:() => proposal?.documents?.blocked && proposal.documents.canSplit ? structuredClone(proposal.documents) : null,
     adopt:saved=>{reset();proposal=saved.proposal?structuredClone(saved.proposal):null;hash=saved.hash;edits=structuredClone(saved.edits||{});guard=/^[a-f0-9]{64}$/.test(hash);onProposal(proposal);},
     snapshot:() => ({proposal:proposal?structuredClone(proposal):null,hash,edits:structuredClone(edits)}),
