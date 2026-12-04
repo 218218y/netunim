@@ -85,7 +85,9 @@ export const INVOICE_SUPPLIER_PROFILES=Object.freeze([
     "title": "פרפקט ישנים טוב חיים חכם",
     "issuerTaxHash": "3ba23d819765cf095e9f2a336ef1d7ca336ccdb499789c8aee11bd86ff296d31",
     "aliases": ["פרפקט ישנים טוב חיים חכם"],
-    "layout": "priority"
+    "layout": "priority",
+    "verifiedNumberPrefixes": ["SI", "si"],
+    "normalizationEvidence": "user-confirmed-source-number-2026-12-04"
   },
   {
     "id": "cocktail",

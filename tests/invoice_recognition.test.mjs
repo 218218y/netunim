@@ -46,9 +46,9 @@ test('a receipt total below the invoice summary does not replace its explicit pr
  assert.equal(result.fields.net.value,100000);assert.equal(result.fields.net.status,'verified');
  assert.equal(result.fields.net.method,'label_geometry');assert.equal(result.fields.net.sources[0].bounds.y,600);
 });
-test('user-confirmed Cocktail and Comfort prefixes keep raw evidence and preserve leading zeroes',async()=>{
+test('user-confirmed Priority prefixes keep raw evidence and preserve leading zeroes',async()=>{
  const {INVOICE_SUPPLIER_PROFILES}=await import('../netunim-orders/site/assets/js/core/invoice-supplier-profiles.js');
- for(const [supplier,prefix]of [['cocktail','CR'],['cocktail','SI'],['yesharim','SI']]){
+ for(const [supplier,prefix]of [['cocktail','CR'],['cocktail','SI'],['yesharim','SI'],['perfect','SI'],['perfect','si']]){
   const actual=INVOICE_SUPPLIER_PROFILES.find(row=>row.id===supplier);
   const candidate={...actual,issuerTaxHash:hash,aliases:['ספק בדיקה'],layout:'hash'};
   const result=await recognizeInvoice({hasText:true,pages:[page([...header(prefix+'000123'),...totals()])]},{profiles:[candidate]});
@@ -135,7 +135,7 @@ test('older overlapping summary labels are profile-scoped and retain the origina
  assert.equal(other.fields.gross.value,null,'an unrelated supplier cannot use the legacy template keys');
 });
 
-test('the Perfect Priority printout uses its invoice header and explicit totals, preserving the printed SI number',async()=>{
+test('the Perfect Priority printout verifies its complete fields and removes the confirmed SI prefix from the proposed number',async()=>{
  const {INVOICE_SUPPLIER_PROFILES}=await import('../netunim-orders/site/assets/js/core/invoice-supplier-profiles.js');
  const perfect=INVOICE_SUPPLIER_PROFILES.find(row=>row.id==='perfect');
  const rows=[
@@ -152,8 +152,11 @@ test('the Perfect Priority printout uses its invoice header and explicit totals,
  const {supplier,invoiceNumber,documentType,date,net,vat,gross,allocationNumber,currency}=recognized.fields;
  assert.equal(supplier.value,tax);
  assert.equal(invoiceNumber.rawNumber,'SI260012345');
- assert.equal(invoiceNumber.suggestedNumber,invoiceNumber.rawNumber);
- assert.equal(invoiceNumber.status,'review');
+ assert.equal(invoiceNumber.suggestedNumber,'260012345');
+ assert.equal(invoiceNumber.value,'260012345');
+ assert.equal(invoiceNumber.status,'verified');
+ assert.equal(invoiceNumber.method,'verified_supplier_prefix');
+ assert.equal(recognized.outcome,'recognized');
  assert.deepEqual([documentType.value,date.value,net.value,vat.value,gross.value,allocationNumber.value,currency.value],
   [305,'2026-10-15',600000,108000,708000,'123451234','ILS']);
  assert.ok([net,vat,gross].every(amount=>amount.status==='verified'&&amount.method==='label_geometry'));
