@@ -183,7 +183,7 @@ test('Orders repeated startup and browser wakeups preserve four-hour bank and da
   try{
     connectivity.start();scheduler.startAutoSync();
     const epoch=scheduler.currentEpoch(),scheduled=[...f.jobs.entries()];
-    assert.deepEqual(scheduled.map(([,job])=>job.ms),[3*hour+250,23*hour+250]);
+    assert.deepEqual(scheduled.map(([,job])=>job.ms),[60_000,23*hour+250]);
     for(let i=0;i<3;i++){
       connectivity.resumeStartup();await f.flush();
       await f.signal('online');await f.flush();
@@ -216,15 +216,41 @@ test('Orders resumed bank scheduling honors a persisted failure cooldown after r
     scheduler.stopAutoSync();scheduler.resumeAutoSync();
     const epoch=scheduler.currentEpoch(),scheduled=[...f.jobs.entries()];
     assert.equal(scheduled.length,1);
-    assert.equal(scheduled[0][1].ms,45*60*1000+250);
+    assert.equal(scheduled[0][1].ms,60_000);
     for(let i=0;i<3;i++){
       scheduler.resumeAutoSync();
       assert.equal(scheduler.currentEpoch(),epoch);
       assert.deepEqual([...f.jobs.entries()],scheduled);
     }
     assert.equal(await scheduler.maybeAutoRefreshBank(),false);
-    assert.deepEqual([...f.jobs.values()].map(job=>job.ms),[45*60*1000+250]);
+    assert.deepEqual([...f.jobs.values()].map(job=>job.ms),[60_000]);
     assert.equal(values.get('netunim_orders_bank_auto_attempt_v1'),String(now-15*60*1000));
   }finally{scheduler.stopAutoSync()}
   assert.equal(f.jobs.size,0);
+});
+
+test('Orders bank resumes an overdue shared refresh at 06:37 and never enters on an early or stale timer',async t=>{
+  const f=environment();let now=Date.parse('2026-12-06T23:57:00+02:00'),stamp='2026-12-06T22:57:00+02:00',retry=0,calls=0;
+  t.mock.method(Date,'now',()=>now);
+  const scheduler=createOrdersFinanceAutomation({
+    access:{primary:()=>true,authenticated:()=>true,online:()=>true,busy:()=>false,capture:()=>()=>{}},
+    preferences:{getBridgeToken:()=> 'paired',bankAutoEnabled:()=>true,creditAutoEnabled:()=>false,creditAutoMode:()=> 'smart',bankAttemptDelayMs:()=>Math.max(0,retry-now)},
+    readLastSyncAt:()=>stamp,commands:{bank:async()=>{calls++;return true},credit:async()=>assert.fail('disabled')},timers:f.timers,
+  });
+  const fire=async()=>{const [id,job]=[...f.jobs.entries()][0];f.jobs.delete(id);job.fn();await Promise.resolve();await Promise.resolve()};
+  try{
+    scheduler.startAutoSync();assert.equal([...f.jobs.values()][0].ms,60_000);
+    now+=60_000;await fire();assert.equal(calls,0);
+    const [oldId,oldJob]=[...f.jobs.entries()][0],epoch=scheduler.currentEpoch();
+    now=Date.parse('2026-12-07T06:37:00+02:00');scheduler.resumeAutoSync();
+    assert.equal(scheduler.currentEpoch(),epoch);assert.equal([...f.jobs.values()][0].ms,1000);assert.ok(!f.jobs.has(oldId));
+    oldJob.fn();assert.equal(calls,0);await fire();assert.equal(calls,1);
+    // A manual scan on the other computer is adopted before the next wakeup.
+    stamp=new Date(now).toISOString();await fire();assert.equal(calls,1);
+    now+=4*3600_000;retry=now+45*60_000;await fire();assert.equal(calls,1);
+    now=retry;scheduler.resumeAutoSync();await fire();assert.equal(calls,2);
+    // A backward correction before delivery cannot trigger an early bank scan.
+    stamp=new Date(now-2*3600_000).toISOString();now-=3600_000;
+    await fire();assert.equal(calls,2);
+  }finally{scheduler.stopAutoSync()}
 });

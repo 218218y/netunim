@@ -9,7 +9,7 @@ export function composeKupaFinance({
   model,session,ui,cloudAuth,cloudTransport,syncDocument,
   checks,credit,storagePersistence,uiStatus,uiNavigation,
   uiDateEditor,financeDerivations,bankQueries,domainRevisions,
-  getUiModal,automaticAccess,operationAccess,
+  getUiModal,automaticAccess,automaticAccessPending=()=>false,operationAccess,
 }){
   if(typeof automaticAccess!=='function')throw new Error('finance_automatic_access_required');
   if(typeof storagePersistence?.recoverLocalState!=='function')throw new TypeError('finance_local_recovery_required');
@@ -34,7 +34,7 @@ export function composeKupaFinance({
 
   const bank=createKupaBankCapability({
     model,session,bridge,readout:bankQueries,
-    authority:{scope:operationScope,automaticAccess},
+    authority:{scope:operationScope,automaticAccess,automaticAccessPending},
     checks:{hasLocalWork:(...args)=>checks.queries.hasLocalWork(...args),
       sync:(...args)=>checks.commands.sync(...args),save:(...args)=>checks.commands.saveCloud(...args)},
     persistence:{save:(message,options={})=>storagePersistence.saveState(message,{...options,domains:['bank','bankFeed']}),

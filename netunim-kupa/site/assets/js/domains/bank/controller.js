@@ -1,6 +1,6 @@
 import {createRuntimeTaskOwner} from '../../shared/runtime-task-owner.js';
 import {createPollingTask} from '../../shared/runtime-polling.js';
-import {BANK_AUTO_INTERVAL_MS,bankAutoRefreshDue} from '../../shared/finance-refresh-policy.js';
+import {BANK_AUTO_RECHECK_MS,bankAutoWaitMs} from '../../shared/finance-refresh-policy.js';
 import {normalizeBankFeed} from './feed.js';
 import {projectBankArchiveFeed} from './archive-model.js';
 
@@ -12,6 +12,7 @@ export function createDomainsBankController({
   renderProgress=()=>{},
   bridge,
   autoScope,
+  autoScopePending=()=>false,
   operationScope,
   connections,
   timers=globalThis,
@@ -46,7 +47,7 @@ async function connectionCommand(method, ...args) {
     startAutoSync();
   return completed;
 }
-if(typeof autoScope!=='function')throw new Error('bank_auto_scope_required');
+if(typeof autoScope!=='function'||typeof autoScopePending!=='function')throw new Error('bank_auto_scope_required');
 if(typeof operationScope?.capture!=='function'||typeof operationScope?.captureRead!=='function')throw new Error('bank_operation_scope_required');
 for(const [group,methods] of Object.entries({commands:['saveToken','configure','selectAccount','deleteCredentials','exportDiagnostics','recordScan'],queries:['snapshot','capture','isCurrent','readStatus','refreshStatus','supported']}))
   for(const method of methods)if(typeof connections?.[group]?.[method]!=='function')throw new TypeError('kupa_bank_connection_'+group+'_'+method+'_required');
@@ -69,7 +70,14 @@ const automaticAllowed=()=>{
   if(automaticOwner===null)automaticOwner=scope;
   return scope===automaticOwner&&session.backendReady&&!connectionState().upgradeRequired&&connectionState().tokenConfigured&&bridge.autoEnabled();
 };
-const autoTask=createPollingTask({timers,canRun:automaticAllowed,delay:autoDelay,run:({isCurrent})=>track(()=>refreshBankBalance({interactive:false,auto:true,isCurrent})),onError:error=>console.error('bank auto refresh',error)});
+// A capability check in progress is not a logout or a permission change.
+// Keep a local wakeup, but never admit a financial operation while blocked.
+const automaticWaiting=()=>!disposed&&automaticActive&&!localSnapshot.state()&&
+  autoScope()===null&&autoScopePending()&&session.backendReady&&
+  !connectionState().upgradeRequired&&connectionState().tokenConfigured&&bridge.autoEnabled();
+const autoTask=createPollingTask({timers,canRun:()=>automaticAllowed()||automaticWaiting(),delay:autoDelay,
+  run:({isCurrent})=>track(()=>automaticAllowed()&&autoWait()===0?refreshBankBalance({interactive:false,auto:true,isCurrent}):false),
+  onError:error=>console.error('bank auto refresh',error)});
 
 for (const [group,methods] of Object.entries({
   queries:['matching'], commands:['invalidate'], runtime:['ensure','pause','resume'],
@@ -272,14 +280,18 @@ async function acknowledgeMissingBankTransaction(transactionId){
   }catch(error){toast(error?.message||'סימון התנועה כנבדקה נכשל');return false}
 }
 
-function autoDelay(){
-  const now=Date.now(),lastSyncAt=sharedBankLastSyncAt(),lastSyncMs=lastSyncAt?Date.parse(lastSyncAt):NaN;
-  if(!bankAutoRefreshDue(lastSyncAt,now))return Math.max(1000,lastSyncMs+BANK_AUTO_INTERVAL_MS-now+250);
-  const retryIn=bridge.autoAttemptDelayMs(now);
-  return retryIn>0?Math.max(1000,retryIn+250):300;
+function autoWait(){
+  const now=Date.now();
+  return bankAutoWaitMs(sharedBankLastSyncAt(),bridge.autoAttemptDelayMs(now),now);
 }
-function maybeAutoRefreshBankBalance(){return automaticActive?autoTask.start():false}
-function startAutoSync(){if(disposed)return false;automaticActive=true;automaticOwner=null;return autoTask.start()}
+function autoDelay(){
+  if(automaticWaiting())return 1000;
+  const wait=autoWait();
+  if(wait>0)return Math.min(BANK_AUTO_RECHECK_MS,Math.max(1000,wait+250));
+  return financialFeedback.busy||connectionState().busy?1000:300;
+}
+function maybeAutoRefreshBankBalance(){return automaticActive?autoTask.recheck():false}
+function startAutoSync(){if(disposed)return false;automaticActive=true;automaticOwner=null;return autoTask.recheck()}
 function stopAutoSync(){automaticActive=false;return autoTask.stop()}
 
 const runtime={

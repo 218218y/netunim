@@ -128,6 +128,7 @@ export function createKupaBankCapability({
   controller = createDomainsBankController({
     model, session, bridge, operationScope:scope, archive, snapshots, connections,bankRefresh,
     timers:platform.timers ?? globalThis, autoScope:() => disposed ? null : authority.automaticAccess(),
+    autoScopePending:() => !disposed && authority.automaticAccessPending?.()===true,
     toast:notify, render,
     renderProgress:progress=>{if(!disposed)binding?.view.updateSyncProgress(progress)},
     acknowledgeBankTransactionMissing:(...args) => cloud.acknowledgeMissing(...args),

@@ -17,7 +17,7 @@ export function createPollingTask({run,delay,onError,canRun=()=>true,onState=()=
   let enabled=false,running=false,epoch=0;
   /** @type {number|null} */
   let timer=null;
-  /** @type {{epoch:number}|null} */
+  /** @type {{epoch:number,delay:number}|null} */
   let queued=null;
   /** @type {Promise<T|void>|null} */
   let current=null;
@@ -31,13 +31,13 @@ export function createPollingTask({run,delay,onError,canRun=()=>true,onState=()=
   function schedule(){
     if(!enabled||running||timer!==null)return;
     if(!allowed())return;
-    const task={epoch};queued=task;
     try{
+    const task={epoch,delay:delay()};queued=task;
     timer=timers.setTimeout(()=>{
       if(queued!==task||task.epoch!==epoch||!enabled)return;
       queued=null;timer=null;publish();
       if(allowed())execute(task);
-    },delay());
+    },task.delay);
     publish();
     }catch(error){stop();onError(error)}
   }
@@ -53,6 +53,19 @@ export function createPollingTask({run,delay,onError,canRun=()=>true,onState=()=
     return current;
   }
   function start(){if(enabled){allowed();return false}enabled=true;publish();schedule();return enabled}
+  // Reconcile a pending wakeup after a wall-clock or input change, without
+  // postponing a deadline or invalidating an already admitted operation.
+  function recheck(){
+    if(!enabled)return start();
+    if(!allowed()||running)return false;
+    try{
+      if(queued&&delay()+1000<queued.delay){
+        if(timer!==null)timers.clearTimeout(timer);
+        timer=null;queued=null;
+      }
+      schedule();return enabled;
+    }catch(error){stop();onError(error);return false}
+  }
   function wake(){
     if(!enabled)start();
     if(!enabled||!allowed())return Promise.resolve(false);
@@ -61,5 +74,5 @@ export function createPollingTask({run,delay,onError,canRun=()=>true,onState=()=
     timer=null;queued=null;publish();return execute({epoch});
   }
   async function drain(){while(current)await Promise.allSettled([current])}
-  return {start,stop,wake,drain};
+  return {start,stop,wake,recheck,drain};
 }

@@ -423,6 +423,13 @@ const {
     readable:storageOwner.ready&&!storagePreparationActive()&&!session.storageProtocolBlocked&&storageRecovery.isReady()&&!session.startupCloudHydrating,
     writable:tab.primaryTab&&storageOwner.writable&&!storagePreparationActive()&&!session.storageProtocolBlocked&&storageRecovery.isReady()&&!session.startupCloudHydrating,
   }),
+  // Distinguish temporary capability verification from lost authorization.
+  // The bank scheduler may wait locally, but automaticAccess remains the
+  // exclusive admission gate for any refresh.
+  automaticAccessPending:()=>tab.primaryTab&&session.backendReady&&navigator.onLine!==false&&
+    !session.storageProtocolBlocked&&storageRecovery.isReady()&&!session.syncCapabilitiesError&&
+    (session.startupCloudHydrating||session.syncCapabilitiesChecking)&&
+    (session.connectionMode!=='supabase'||!!cloudAuth.loadSupaSession()?.user?.id),
   automaticAccess:()=>{
     if(!tab.primaryTab||!session.backendReady||navigator.onLine===false||session.storageProtocolBlocked||!storageRecovery.isReady()||session.startupCloudHydrating||session.syncCapabilitiesChecking||session.syncCapabilitiesError)return null;
     if(session.connectionMode!=='supabase')return 'local:'+session.connectionMode;

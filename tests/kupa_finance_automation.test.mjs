@@ -136,7 +136,7 @@ for(const kind of ['bank','credit'])test(`${kind} fresh data retains its establi
   const f=fixture(kind,t),now=Date.parse('2026-10-08T10:00:00Z');t.mock.method(Date,'now',()=>now);
   if(kind==='bank'){f.model.state.bank.bankSyncAt=new Date(now).toISOString();f.api.startAutoSync()}
   else{f.model.state.creditSync.syncedAt=new Date(now).toISOString();f.api.setCreditAutoRefresh(true)}
-  assert.equal([...f.jobs.values()][0].delay,(kind==='bank'?4:24)*60*60*1000+250);assert.equal(f.attempts(),0);f.api.stopAutoSync();
+  assert.equal([...f.jobs.values()][0].delay,kind==='bank'?60_000:24*60*60*1000+250);assert.equal(f.attempts(),0);f.api.stopAutoSync();
 });
 
 for(const kind of ['bank','credit'])test(`${kind} automatic failure cooldown still controls its next deadline`,t=>{
@@ -156,4 +156,71 @@ for(const kind of ['bank','credit'])test(`${kind} future observations schedule a
   else{f.model.state.creditSync.syncedAt=future;f.values.set('netunim_kupa_credit_auto_attempt_v1',String(Date.parse(future)));f.api.setCreditAutoRefresh(true)}
   assert.equal(f.jobs.size,1);assert.equal([...f.jobs.values()][0].delay,kind==='bank'?300:1000);
   assert.equal(f.attempts(),0,'scheduling alone must not contact a provider');f.api.stopAutoSync();
+});
+
+// The actual provider path is exercised with the existing cloud/lease fixture,
+// not just a due-date helper or an assertion about setTimeout arguments.
+test('Kupa opens after the shared 22:57 refresh and attempts at 06:37 without a manual click',async t=>{
+  const f=fixture('bank',t),now=Date.parse('2026-12-07T06:37:00+02:00');
+  t.mock.method(Date,'now',()=>now);
+  f.model.state.bank.bankSyncAt='2026-12-06T22:57:00+02:00';
+  f.releaseCloud();f.releaseStatus();
+  f.api.startAutoSync();
+  const [id,job]=[...f.jobs.entries()][0];assert.equal(job.delay,300);
+  f.jobs.delete(id);job.run();await settle();await f.api.runtime.drain();
+  assert.equal(f.claims(),1);assert.equal(f.attempts(),1);f.api.stopAutoSync();
+});
+
+test('Kupa rechecks a pending deadline after clock correction; a stale timer cannot enter the provider',async t=>{
+  const f=fixture('bank',t),hour=3600_000;let now=Date.parse('2026-12-06T23:57:00+02:00');
+  t.mock.method(Date,'now',()=>now);f.model.state.bank.bankSyncAt='2026-12-06T22:57:00+02:00';
+  f.releaseCloud();f.releaseStatus();f.api.startAutoSync();
+  let [id,job]=[...f.jobs.entries()][0];assert.equal(job.delay,60_000);
+  // An early local wakeup is not a request to the bank.
+  now+=60_000;f.jobs.delete(id);job.run();await settle();
+  assert.equal(f.attempts(),0);assert.equal(f.claims(),0);
+  [id,job]=[...f.jobs.entries()][0];
+  now+=7*hour;f.api.startAutoSync();
+  const [newId,newJob]=[...f.jobs.entries()][0];assert.notEqual(newId,id);assert.equal(newJob.delay,300);
+  job.run();await settle();assert.equal(f.attempts(),0);
+  f.jobs.delete(newId);newJob.run();await settle();await f.api.runtime.drain();
+  assert.equal(f.attempts(),1);assert.equal(f.claims(),1);f.api.stopAutoSync();
+});
+
+test('Kupa local wakeup honors new shared manual refresh and a persisted retry cooldown',async t=>{
+  const f=fixture('bank',t);let now=Date.parse('2026-12-07T06:37:00+02:00'),retry=0;
+  t.mock.method(Date,'now',()=>now);f.ports.bridge.autoAttemptDelayMs=()=>Math.max(0,retry-now);
+  f.model.state.bank.bankSyncAt='2026-12-06T22:57:00+02:00';f.releaseCloud();f.releaseStatus();f.api.startAutoSync();
+  const fire=async()=>{const [id,job]=[...f.jobs.entries()][0];f.jobs.delete(id);job.run();await settle();await f.api.runtime.drain()};
+  f.model.state.bank.bankSyncAt=new Date(now).toISOString();await fire();
+  assert.equal(f.claims(),0);assert.equal(f.attempts(),0);
+  now+=4*3600_000;retry=now+45*60_000;await fire();
+  assert.equal(f.claims(),0);assert.equal(f.attempts(),0);
+  now=retry;f.api.maybeAutoRefreshBankBalance();await fire();
+  assert.equal(f.claims(),1);assert.equal(f.attempts(),1);f.api.stopAutoSync();
+});
+
+test('Kupa a transient capability gate retains a wakeup but cannot admit a different account',async t=>{
+  const f=fixture('bank',t);let pending=false;
+  const api=createDomainsBankController({...f.ports,autoScopePending:()=>pending});
+  f.releaseCloud();f.releaseStatus();api.startAutoSync();
+  const fire=async()=>{const [id,job]=[...f.jobs.entries()][0];f.jobs.delete(id);job.run();await settle();await api.runtime.drain()};
+  pending=true;f.scope(null);await fire();assert.equal(f.jobs.size,1);assert.equal(f.claims(),0);
+  pending=false;f.scope('account:A');await fire();assert.equal(f.attempts(),1);assert.equal(f.claims(),1);
+  pending=true;f.scope(null);await fire();assert.equal(f.jobs.size,1);
+  pending=false;f.scope('account:B');await fire();assert.equal(f.jobs.size,0);assert.equal(f.attempts(),1);
+  api.runtime.dispose();f.api.runtime.dispose();
+});
+
+
+test('Kupa startup during cloud capability verification arms itself without a new browser event',async t=>{
+  const f=fixture('bank',t);let pending=true;f.scope(null);
+  const api=createDomainsBankController({...f.ports,autoScopePending:()=>pending});
+  f.releaseCloud();f.releaseStatus();api.startAutoSync();
+  const fire=async()=>{const [id,job]=[...f.jobs.entries()][0];f.jobs.delete(id);job.run();await settle();await api.runtime.drain()};
+  assert.equal([...f.jobs.values()][0].delay,1000);await fire();
+  assert.equal(f.attempts(),0);assert.equal(f.claims(),0);assert.equal(f.jobs.size,1);
+  pending=false;f.scope('account:A');await fire();
+  assert.equal(f.attempts(),1);assert.equal(f.claims(),1);
+  api.runtime.dispose();f.api.runtime.dispose();
 });

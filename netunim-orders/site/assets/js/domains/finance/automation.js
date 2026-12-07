@@ -1,5 +1,5 @@
 // @ts-check
-import {BANK_AUTO_INTERVAL_MS,CREDIT_AUTO_INTERVAL_MS,financeRefreshDelayMs} from '../../shared/finance-refresh-policy.js';
+import {BANK_AUTO_RECHECK_MS,bankAutoWaitMs,CREDIT_AUTO_INTERVAL_MS,financeRefreshDelayMs} from '../../shared/finance-refresh-policy.js';
 import {createAutomationPreferences} from './automation-preferences.js';
 /** @typedef {import('./automation-preferences.js').FinanceKind} FinanceKind */
 
@@ -12,6 +12,7 @@ export function createOrdersFinanceAutomation({access,preferences,readLastSyncAt
   if(typeof readLastSyncAt!=='function'||typeof commands?.bank!=='function'||typeof commands?.credit!=='function')throw new TypeError('orders_finance_automation_commands_required');
   /** @type {Record<FinanceKind,number|null>} */
   const handles={bank:null,credit:null};
+  let bankScheduledWait=0;
   /** @type {import('../../shared/finance-fence.js').FinanceGuard|null} */
   let guard=null;
   let active=true,disposed=false,epoch=0,readingView=false;
@@ -45,19 +46,30 @@ export function createOrdersFinanceAutomation({access,preferences,readLastSyncAt
   }
   /** @param {unknown} lastSyncAt @param {number} intervalMs */
   function autoWait(lastSyncAt,intervalMs){return Math.max(1000,financeRefreshDelayMs(lastSyncAt,intervalMs)+250)}
-  /** @param {FinanceKind} kind */
-  function schedule(kind){
-    clear(kind);if(!allowed(kind))return;
-    const retryWait=preferenceOwner.eligible(kind)?.delay;if(retryWait===undefined)return;
-    const wait=Math.max(autoWait(readLastSyncAt(kind),kind==='bank'?BANK_AUTO_INTERVAL_MS:CREDIT_AUTO_INTERVAL_MS),retryWait+250),scheduledEpoch=epoch;
+  /** @param {FinanceKind} kind @param {boolean} [reconcile] */
+  function schedule(kind,reconcile=false){
+    if(!allowed(kind)){clear(kind);return}
+    const retryWait=preferenceOwner.eligible(kind)?.delay;if(retryWait===undefined){clear(kind);return}
+    const wait=kind==='bank'
+      ?Math.min(BANK_AUTO_RECHECK_MS,Math.max(1000,bankAutoWaitMs(readLastSyncAt(kind),retryWait)+250))
+      :Math.max(autoWait(readLastSyncAt(kind),CREDIT_AUTO_INTERVAL_MS),retryWait+250);
+    // A browser wakeup may shorten a queued bank timer, but never reset the
+    // operation epoch or keep postponing a timer that is already imminent.
+    if(reconcile&&handles[kind]!==null&&(kind!=='bank'||wait+1000>=bankScheduledWait))return;
+    clear(kind);
+    const scheduledEpoch=epoch;
     const handle=timers.setTimeout(()=>{
       if(handles[kind]!==handle||scheduledEpoch!==epoch||!active)return;
-      handles[kind]=null;maybeRefresh(kind).catch(error=>console.error(`orders ${kind} auto refresh`,error));
-    },wait);handles[kind]=handle;
+      handles[kind]=null;
+      maybeRefresh(kind,true).catch(error=>console.error(`orders ${kind} auto refresh`,error));
+    },wait);handles[kind]=handle;if(kind==='bank')bankScheduledWait=wait;
   }
-  /** @param {FinanceKind} kind */
-  async function maybeRefresh(kind){
+  /** @param {FinanceKind} kind @param {boolean} [scheduled] */
+  async function maybeRefresh(kind,scheduled=false){
     schedule(kind);if(!allowed(kind)||access.busy()||!preferenceOwner.eligible(kind)?.ready)return false;
+    // A bounded bank wakeup may precede the deadline (clock moved back,
+    // another computer refreshed, or a local cooldown is still active).
+    if(scheduled&&kind==='bank'&&bankAutoWaitMs(readLastSyncAt(kind),0)>0)return false;
     const startedEpoch=epoch;return commands[kind]({interactive:false,auto:true,isCurrent:()=>startedEpoch===epoch});
   }
   function startAutoSync(){
@@ -68,12 +80,12 @@ export function createOrdersFinanceAutomation({access,preferences,readLastSyncAt
     schedule('bank');
     schedule('credit');
   }
-  // Startup recovery must not revoke the epoch of an in-flight provider
-  // operation that the normal cloud-open path has already admitted.
+  // Startup recovery may shorten the bank wakeup but must not revoke the
+  // epoch of an in-flight provider operation already admitted by cloud-open.
   function resumeAutoSync(){
     if(disposed)return false;
     if(!active)return startAutoSync();
-    if(handles.bank===null)schedule('bank');
+    schedule('bank',true);
     if(handles.credit===null)schedule('credit');
     return true;
   }
