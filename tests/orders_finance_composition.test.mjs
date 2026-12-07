@@ -11,6 +11,7 @@ function fixture(t) {
   let disposed = 0, network = 0, revision = 0, timer = 0;
   const jobs = new Map(), preferences = new Map();
   const session = {}, model = {state:{checks:[]}}, ui = {currentView:'supplier'};
+  const access={account:{owner:'A',epoch:1},connectionMode:'supabase',storageOwner:'A',readable:true,writable:true,automaticPending:false};
   const unexpected = () => assert.fail('composition performed external work');
   t.mock.method(globalThis, 'setTimeout', (run, delay) => { jobs.set(++timer, {run, delay}); return timer; });
   t.mock.method(globalThis, 'clearTimeout', id => jobs.delete(id));
@@ -21,7 +22,7 @@ function fixture(t) {
   const cap = createOrdersFinanceCapability({
     model, ui, checksSession:session, tab:{primaryTab:true},
     auth,
-    readAccess:() => ({account:{owner:'A',epoch:1}, connectionMode:'supabase', storageOwner:'A', readable:true, writable:true}),
+    readAccess:() => access,
     revisions:{read:() => revision, touchFinance:() => revision++, touchBankDisplay:() => revision++},
     runFinance:run => run(),
     platform:{
@@ -44,7 +45,7 @@ function fixture(t) {
     dashboard:{summaryMarkup:unexpected}, openBankMorningDocument:unexpected, toast:noop,
   };
   t.after(() => cap.runtime.dispose());
-  return {cap, auth, model, ui, session, cloud, preferences, jobs, readout, core, view, disposed:() => disposed, network:() => network};
+  return {cap, auth, model, ui, session, cloud, preferences, jobs, readout, core, view, access, disposed:() => disposed, network:() => network};
 }
 
 test('Morning UI binding requires explicit account identity and observation before enabling lazy panels', t => {
@@ -182,4 +183,17 @@ test('the application composes Finance through its capability instead of constru
   assert.ok(main.indexOf('finance.bindUi(') < main.indexOf('domainsCustomers.bindUi('));
   assert.match(main, /bankTransactions:finance\.customerBankPort\(\)/);
   assert.match(main, /\.\.\.finance\.actionPacks\(\)/);
+});
+
+test('production Finance composition arms a read-fenced local wakeup while verification is pending', t => {
+  const f=fixture(t);f.cap.bindReadout(f.readout);f.cap.bindCore(f.core);f.cap.bindUi(f.view);
+  f.preferences.set('netunim_kupa_bank_bridge_token_v1','synthetic');
+  f.preferences.set('netunim_orders_credit_auto_daily_v1','0');
+  f.access.automaticPending=true;f.access.writable=false;
+  f.cap.runtime.resume();
+  assert.equal(f.jobs.size,1);assert.equal([...f.jobs.values()][0].delay,1000);assert.equal(f.network(),0);
+  f.access.automaticPending=false;f.access.writable=true;
+  f.access.account={owner:'B',epoch:2};f.access.storageOwner='B';
+  f.cap.runtime.resume();
+  assert.equal(f.jobs.size,0);assert.equal(f.network(),0);
 });

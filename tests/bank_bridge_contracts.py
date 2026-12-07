@@ -421,7 +421,7 @@ ok("const TOKEN_KEY='netunim_kupa_bank_bridge_token_v1'" in orders_finance_bridg
    'Orders bridge security: the device pairing token remains browser-local; Finance projection exposes only verified boolean configuration, never the token or a Supabase payload')
 ok('http://127.0.0.1:8765' in orders_headers, 'Orders CSP: only the intended loopback Bank Bridge endpoint is added to connect-src')
 ok('./assets/js/domains/finance/controller.js' in orders_worker and './assets/js/integrations/bank-bridge.js' in orders_worker and './assets/js/domains/finance/credit-feed.js' in orders_worker, 'Orders finance PWA: cross-app synchronization modules are part of the deterministic offline shell')
-ok('await finance.start()' in orders_background and 'hydrateSecondary().then(()=>backgroundStartup.start(plan))' in orders_lifecycle and 'start:()=>finance.runtime.start()' in orders_main, 'Orders lifecycle: finance auto scheduling starts only after normal Orders boot/cloud recovery completes')
+ok('await finance.start()' in orders_background and 'hydrateSecondary().then(()=>backgroundStartup.start(plan))' in orders_lifecycle and 'start:()=>finance.runtime.resume()' in orders_main and orders_background.index('await finance.start()') < orders_background.index('await alerts.prepare()'), 'Orders lifecycle: finance auto scheduling starts only after normal Orders boot/cloud recovery completes')
 # Browser wakeups resume the current owner; starting it again would revoke an
 # in-flight provider operation. Keep the runtime/composition wiring covered too.
 ok(contains_js(orders_connectivity,"resources.listen(document,'visibilitychange'")

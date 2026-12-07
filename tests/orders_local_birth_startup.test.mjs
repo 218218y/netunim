@@ -2,6 +2,7 @@ import {withOrdersStartup} from './startup_ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createLifecycle} from '../netunim-orders/site/assets/js/lifecycle.js';
+import {createOrdersFinanceAutomation} from '../netunim-orders/site/assets/js/domains/finance/automation.js';
 
 function fixture(overrides={}){
   const calls=[],session={},tab={primaryTab:true};
@@ -60,11 +61,21 @@ test('Orders a failed background job start is retained without a second invocati
   assert.equal(starts,1);assert.equal(error,failure);
 });
 
-test('Orders lost leadership during alert preparation cannot start background writers',async()=>{
-  const tab={primaryTab:true};let alerts=0,finance=0;
-  const f=fixture({tab,prepareStartupAlerts:async()=>{tab.primaryTab=false},showStartupAlerts:()=>{alerts++},startFinanceAutoSync:()=>{finance++}});
-  f.setMarker(true);await f.lifecycle.boot();await f.session.startupHydrationPromise;
-  assert.equal(alerts,0);assert.equal(finance,0);
+test('Orders lost leadership during alert preparation cannot admit a previously armed bank writer',async()=>{
+  const tab={primaryTab:true},jobs=new Map();let alerts=0,finance=0,provider=0,next=0;
+  const scheduler=createOrdersFinanceAutomation({
+    access:{primary:()=>tab.primaryTab,authenticated:()=>true,online:()=>true,busy:()=>false,capture:()=>()=>{}},
+    preferences:{getBridgeToken:()=> 'paired',bankAutoEnabled:()=>true,creditAutoEnabled:()=>false,creditAutoMode:()=> 'smart'},
+    readLastSyncAt:()=>null,commands:{bank:async()=>{provider++},credit:async()=>assert.fail('disabled')},
+    timers:{setTimeout:run=>{jobs.set(++next,run);return next},clearTimeout:id=>jobs.delete(id)},
+  });
+  const f=fixture({tab,prepareStartupAlerts:async()=>{assert.equal(jobs.size,1);tab.primaryTab=false},showStartupAlerts:()=>{alerts++},startFinanceAutoSync:()=>{finance++;scheduler.resumeAutoSync()}});
+  try{
+    f.setMarker(true);await f.lifecycle.boot();await f.session.startupHydrationPromise;
+    assert.equal(alerts,0);assert.equal(finance,1);
+    const [id,run]=[...jobs.entries()][0];jobs.delete(id);run();await Promise.resolve();
+    assert.equal(provider,0);assert.equal(jobs.size,0);
+  }finally{scheduler.dispose()}
 });
 
 test('Orders a connection lost after Main hydration does not fan out Shared and finance reads',async t=>{

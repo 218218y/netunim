@@ -137,7 +137,7 @@ function background(overrides={}){
 test('background phases join callers and start each owner once in the required order',async()=>{
   const f=background(),task=f.runtime.start({ordersOnline:true});assert.equal(f.runtime.start({ordersOnline:true}),task);
   assert.equal(await task,true);await f.runtime.start({ordersOnline:true});
-  assert.deepEqual(f.calls,['poll','backup','prepare-alerts','alerts','finance']);
+  assert.deepEqual(f.calls,['finance','poll','backup','prepare-alerts','alerts']);
 });
 
 test('a pending native backup does not block startup alerts or Finance automation',async()=>{
@@ -146,7 +146,7 @@ test('a pending native backup does not block startup alerts or Finance automatio
   const started=f.runtime.start({ordersOnline:true});
   try{
     await new Promise(resolve=>setImmediate(resolve));
-    assert.deepEqual(f.calls.slice(),['poll','backup','prepare-alerts','alerts','finance']);
+    assert.deepEqual(f.calls.slice(),['finance','poll','backup','prepare-alerts','alerts']);
     assert.equal(await started,true);
   }finally{gate.resolve();await started}
 });
@@ -176,13 +176,13 @@ for(const phase of ['backup','prepare','show'])test(`optional ${phase} failure c
   t.mock.method(console,'error',noop);const f=background();let calls=0;
   const fail=()=>{calls++;throw new Error('optional_failed')};
   if(phase==='backup')f.ports.localServices.backupAfterHydration=fail;else f.ports.alerts[phase]=fail;
-  assert.equal(await f.runtime.start({ordersOnline:true}),true);assert.equal(calls,1);assert.equal(f.calls.at(-1),'finance');
+  assert.equal(await f.runtime.start({ordersOnline:true}),true);assert.equal(calls,1);assert.equal(f.calls.filter(call=>call==='finance').length,1);
 });
 
-for(const phase of ['backup','prepare','show'])test(`lost startup access after ${phase} prevents subsequent effects`,async()=>{
+for(const phase of ['backup','prepare','show'])test(`lost startup access after ${phase} prevents subsequent optional effects`,async()=>{
   const f=background(),lose=()=>{f.state.allowed=false};
   if(phase==='backup')f.ports.localServices.backupAfterHydration=lose;else f.ports.alerts[phase]=lose;
-  assert.equal(await f.runtime.start({ordersOnline:true}),false);assert.equal(f.calls.includes('finance'),false);
+  assert.equal(await f.runtime.start({ordersOnline:true}),false);assert.equal(f.calls.filter(call=>call==='finance').length,1);
   if(phase!=='show')assert.equal(f.calls.includes('alerts'),false);
 });
 
@@ -195,7 +195,7 @@ for(const phase of ['polling','finance'])test(`a failed ${phase} startup keeps t
 
 test('background access rejection has no effects, and offline local startup omits only polling',async()=>{
   const blocked=background();blocked.state.allowed=false;assert.equal(await blocked.runtime.start({ordersOnline:true}),false);assert.deepEqual(blocked.calls,[]);
-  const local=background();await local.runtime.start({ordersOnline:false});assert.deepEqual(local.calls,['backup','prepare-alerts','alerts','finance']);
+  const local=background();await local.runtime.start({ordersOnline:false});assert.deepEqual(local.calls,['finance','backup','prepare-alerts','alerts']);
 });
 
 test('storage owns cursor hydration, clones the cloud base and retains pending/conflict semantics',async()=>{
@@ -215,4 +215,21 @@ test('missing or unreadable durable cloud head fails before changing the existin
     await assert.rejects(browser.recoverCloudCursor(),value===error?candidate=>candidate===error:/cloud_head_missing/);
     assert.equal(session.cloudRevision,31);assert.deepEqual(session.lastCloudState,{old:true});
   }
+});
+
+// Reproduce an Orders-only failure: a held optional archive read must not
+// prevent the already recovered Finance owner from arming its bank timer.
+test('a pending alert archive cannot delay automatic Finance startup',async()=>{
+  const gate=deferred(),entered=deferred(),f=background();
+  f.ports.alerts.prepare=async()=>{f.calls.push('prepare-alerts');entered.resolve();await gate.promise};
+  const started=f.runtime.start({ordersOnline:true});
+  try{await entered.promise;assert.deepEqual(f.calls,['finance','poll','backup','prepare-alerts']);}
+  finally{gate.resolve();await started}
+  assert.deepEqual(f.calls,['finance','poll','backup','prepare-alerts','alerts']);
+});
+
+test('background startup may arm Finance during a temporary verification gate but cannot start other effects',async()=>{
+  const f=background();f.state.allowed=false;f.ports.access.financeAllowed=()=>true;
+  assert.equal(await f.runtime.start({ordersOnline:true}),false);
+  assert.deepEqual(f.calls,['finance']);
 });

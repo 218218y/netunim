@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createKupaConnectivityRuntime} from '../netunim-kupa/site/assets/js/connectivity.js';
 import {createOrdersConnectivityRuntime} from '../netunim-orders/site/assets/js/connectivity.js';
 import {createOrdersFinanceAutomation} from '../netunim-orders/site/assets/js/domains/finance/automation.js';
+import {createFinanceOperationScope} from '../shared/finance-fence.js';
 import {createFinanceBridgeIntegration} from '../netunim-orders/site/assets/js/integrations/bank-bridge.js';
 
 function environment(){
@@ -252,5 +253,26 @@ test('Orders bank resumes an overdue shared refresh at 06:37 and never enters on
     // A backward correction before delivery cannot trigger an early bank scan.
     stamp=new Date(now-2*3600_000).toISOString();now-=3600_000;
     await fire();assert.equal(calls,2);
+  }finally{scheduler.stopAutoSync()}
+});
+
+// Real scope receipts: a temporary read-only admission never borrows a
+// replacement account, and no provider or persisted attempt starts while waiting.
+for(const replacement of [false,true])test(`Orders temporary Finance verification ${replacement?'rejects a replacement account':'recovers without reopening'}`,async t=>{
+  const f=environment(),now=Date.parse('2026-12-07T06:37:00+02:00');t.mock.method(Date,'now',()=>now);
+  let pending=true,owner='A',calls=0;
+  const scope=createFinanceOperationScope({readAccess:()=>({connectionMode:'supabase',storageOwner:owner,account:{owner,epoch:1},readable:true,writable:!pending})});
+  const scheduler=createOrdersFinanceAutomation({
+    access:{primary:()=>true,authenticated:()=>true,online:()=>true,busy:()=>false,capture:scope.capture,capturePending:()=>pending?scope.captureRead():null},
+    preferences:{getBridgeToken:()=> 'paired',bankAutoEnabled:()=>true,creditAutoEnabled:()=>true,creditAutoMode:()=> 'smart'},
+    readLastSyncAt:kind=>kind==='bank'?'2026-12-06T22:57:00+02:00':new Date(now).toISOString(),
+    commands:{bank:async()=>{calls++;return true},credit:async()=>assert.fail('fresh credit must not start from a waiting timer')},timers:f.timers,
+  });
+  const fire=async()=>{const batch=[...f.jobs.entries()];for(const [id,job] of batch){if(!f.jobs.delete(id))continue;job.fn();await Promise.resolve();await Promise.resolve()}};
+  try{scheduler.startAutoSync();assert.equal(f.jobs.size,2);const epoch=scheduler.currentEpoch();
+    assert.equal(scheduler.allowed('bank'),false);await fire();assert.equal(calls,0);assert.equal(f.jobs.size,2);
+    pending=false;if(replacement)owner='B';await fire();
+    assert.equal(calls,replacement?0:1);assert.equal(f.jobs.size,replacement?0:2);
+    if(!replacement)assert.equal(scheduler.currentEpoch(),epoch);
   }finally{scheduler.stopAutoSync()}
 });

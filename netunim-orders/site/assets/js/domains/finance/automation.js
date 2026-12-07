@@ -15,6 +15,8 @@ export function createOrdersFinanceAutomation({access,preferences,readLastSyncAt
   let bankScheduledWait=0;
   /** @type {import('../../shared/finance-fence.js').FinanceGuard|null} */
   let guard=null;
+  /** @type {import('../../shared/finance-fence.js').FinanceGuard|null} */
+  let waitingGuard=null;
   let active=true,disposed=false,epoch=0,readingView=false;
   const preferenceOwner=createAutomationPreferences({preferences,onFailure:(kind,error)=>{clear(kind);if(!readingView)onPreferenceFailure(kind,error)}});
   /** @param {FinanceKind} kind */
@@ -31,26 +33,38 @@ export function createOrdersFinanceAutomation({access,preferences,readLastSyncAt
     clear('credit');
   }
   /** @param {FinanceKind} kind */
-  function allowed(kind){
+  function admission(kind){
     if(disposed||!active||!access.primary()||!access.authenticated()||!access.online()
-      ||!preferenceOwner.tokenConfigured()||!preferenceOwner.eligible(kind)?.enabled)return false;
+      ||!preferenceOwner.tokenConfigured()||!preferenceOwner.eligible(kind)?.enabled)return 'blocked';
     try{
+      // A known temporary capability check owns only a read-scope receipt.
+      // It may keep a local wakeup alive, but never authorize a provider start.
+      const pending=access.capturePending?.();
+      if(pending){
+        if(!waitingGuard)waitingGuard=pending;
+        waitingGuard();pending();
+        return 'waiting';
+      }
+      waitingGuard?.();
       if(!guard)guard=access.capture();
-      guard();
-      return true;
+      guard();waitingGuard=null;
+      return 'ready';
     }
     catch(error){
       if(!error||typeof error!=='object'||!('code' in error)||error.code!=='FINANCE_OPERATION_SCOPE_CHANGED')throw error;
-      stopAutoSync();return false;
+      stopAutoSync();return 'blocked';
     }
   }
+  /** @param {FinanceKind} kind */
+  function allowed(kind){return admission(kind)==='ready'}
   /** @param {unknown} lastSyncAt @param {number} intervalMs */
   function autoWait(lastSyncAt,intervalMs){return Math.max(1000,financeRefreshDelayMs(lastSyncAt,intervalMs)+250)}
   /** @param {FinanceKind} kind @param {boolean} [reconcile] */
   function schedule(kind,reconcile=false){
-    if(!allowed(kind)){clear(kind);return}
+    const state=admission(kind);
+    if(state==='blocked'){clear(kind);return}
     const retryWait=preferenceOwner.eligible(kind)?.delay;if(retryWait===undefined){clear(kind);return}
-    const wait=kind==='bank'
+    const wait=state==='waiting'?1000:kind==='bank'
       ?Math.min(BANK_AUTO_RECHECK_MS,Math.max(1000,bankAutoWaitMs(readLastSyncAt(kind),retryWait)+250))
       :Math.max(autoWait(readLastSyncAt(kind),CREDIT_AUTO_INTERVAL_MS),retryWait+250);
     // A browser wakeup may shorten a queued bank timer, but never reset the
@@ -69,13 +83,13 @@ export function createOrdersFinanceAutomation({access,preferences,readLastSyncAt
     schedule(kind);if(!allowed(kind)||access.busy()||!preferenceOwner.eligible(kind)?.ready)return false;
     // A bounded bank wakeup may precede the deadline (clock moved back,
     // another computer refreshed, or a local cooldown is still active).
-    if(scheduled&&kind==='bank'&&bankAutoWaitMs(readLastSyncAt(kind),0)>0)return false;
+    if(scheduled&&(kind==='bank'?bankAutoWaitMs(readLastSyncAt(kind),0):financeRefreshDelayMs(readLastSyncAt(kind),CREDIT_AUTO_INTERVAL_MS))>0)return false;
     const startedEpoch=epoch;return commands[kind]({interactive:false,auto:true,isCurrent:()=>startedEpoch===epoch});
   }
   function startAutoSync(){
     if(disposed)return false;
     active=true;
-    guard=null;
+    guard=null;waitingGuard=null;
     epoch++;
     schedule('bank');
     schedule('credit');

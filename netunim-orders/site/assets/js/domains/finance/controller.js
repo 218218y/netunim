@@ -168,7 +168,7 @@ export function createDomainsFinanceController({
 
 
   const financeAutomation=createOrdersFinanceAutomation({
-    access:{primary:()=>tab.primaryTab,authenticated:()=>!!loadSession(),online:()=>effects.isOnline(),busy:()=>local.bankBusy||local.creditBusy,capture:()=>operationScope.capture()},
+    access:{primary:()=>tab.primaryTab,authenticated:()=>!!loadSession(),online:()=>effects.isOnline(),busy:()=>local.bankBusy||local.creditBusy,capture:()=>operationScope.capture(),capturePending:()=>operationScope.capturePending?.()??null},
     preferences:bridge,readLastSyncAt:kind=>kind==='bank'?bankLastSyncAt(checksSession.kupaCloudReadState):creditLastSyncAt(checksSession.kupaCloudReadState),
     commands:{bank:owned(refreshBank),credit:owned(refreshCredit)},onPreferenceFailure:kind=>notifyFinanceStatus(kind),
   });

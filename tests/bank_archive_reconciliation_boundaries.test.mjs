@@ -121,8 +121,9 @@ test('compositions join separate archive owners and keep intentional application
   const controller = read(kp + 'controller.js');
   assert.equal(
     declaration(controller, 'createDomainsBankController').params[0].properties.length,
-    14
+    15
   );
+  assert.ok(declaration(controller, 'createDomainsBankController').params[0].properties.some(row=>row.key.name==='autoScopePending'));
   for (const retired of [
     'syncBankTransactionsSnapshot',
     'syncBankChequeImages',

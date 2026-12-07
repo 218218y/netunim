@@ -9,8 +9,12 @@ export function createOrdersBackgroundStartup({polling,finance,alerts,localServi
     ['alerts',alerts,['prepare','show']],['localServices',localServices,['backupAfterHydration']],
     ['access',access,['allowed']],
   ])for(const method of methods)if(typeof port?.[method]!=='function')throw new TypeError(`orders_background_${name}_${method}_required`);
+  if(access.financeAllowed!==undefined&&typeof access.financeAllowed!=='function')throw new TypeError('orders_background_access_financeAllowed_required');
   let task=null;
   async function run({ordersOnline}){
+    // Finance is independent of Main polling and the optional alert archive.
+    // A temporary verification gate may arm only a local, fenced wakeup.
+    if((access.financeAllowed??access.allowed)())await finance.start();
     if(!access.allowed())return false;
     if(ordersOnline)await polling.start();
     if(!access.allowed())return false;
@@ -20,7 +24,7 @@ export function createOrdersBackgroundStartup({polling,finance,alerts,localServi
     if(!access.allowed())return false;
     try{await alerts.show()}catch(error){console.error('startup alerts display',error)}
     if(!access.allowed())return false;
-    await finance.start();mark('background-ready');return true;
+    mark('background-ready');return true;
   }
   function start(plan){if(!task)task=Promise.resolve().then(()=>run(plan));return task}
   return {start};

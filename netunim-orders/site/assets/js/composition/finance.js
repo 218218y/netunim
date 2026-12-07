@@ -91,10 +91,15 @@ export function createOrdersFinanceCapability({
   const bridge = createFinanceBridgeIntegration(platform.bridge ? {platform:platform.bridge} : undefined);
   let history=null,historyFlight=null,historyPorts=null;
   let disposed = false, cache = null, controller = null, presentation = null, archive = null, connections = null, bankConnections = null, bankSnapshots = null, bankRefresh = null, archiveReconciliation = null;
-  const operationScope = createFinanceOperationScope({readAccess:() => {
+  const financeScope = createFinanceOperationScope({readAccess:() => {
     const access = readAccess();
     return {...access, readable:access.readable && !disposed, writable:access.writable && !disposed};
   }});
+  const operationScope={...financeScope,
+    // Only the composition root can identify a temporary verification gate.
+    // A read receipt binds the wait to the original login and storage owner.
+    capturePending:()=>!disposed&&readAccess().automaticPending===true?financeScope.captureRead():null,
+  };
   // Cleanup keeps its original account/storage fence; changed owners leave leases to TTL.
   const leaseAuthority = createFinanceOperationScope({readAccess});
   const selectors = {computeKupaNetReadout:(...args)=>computeKupaNetReadoutData(model.state,...args)};

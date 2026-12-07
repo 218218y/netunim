@@ -64,10 +64,15 @@ function policies(source,policySource=archivePolicySource()) {
       })
   ).policies;
 }
-test('14 retained Bank/archive/Shared policies match pre-extraction algorithms across their real owners', () => {
-  const { commitBankSnapshot, ...retained } = fixture.policies;
+test('13 retained Bank/archive/Shared policies match pre-extraction algorithms; the revised scheduler has its own reviewed fingerprint', () => {
+  const { commitBankSnapshot, autoDelay: historicalAutoDelay, ...retained } = fixture.policies;
   assert.equal(typeof commitBankSnapshot, 'string');
-  assert.deepEqual(policies(read(folder + 'controller.js')), retained);
+  const {autoDelay, ...actual}=policies(read(folder + 'controller.js'));
+  assert.deepEqual(actual, retained);
+  // Intentional scheduling change: bounded wall-clock rechecks and temporary
+  // capability waiting. Keep the historical extraction fixture immutable.
+  assert.notEqual(autoDelay,historicalAutoDelay);
+  assert.equal(autoDelay,'b10fdfcfa9c810cda230e45e3837df35af6e5b599a46de12fc5c0aa0ebb77578');
 });
 test('preservation fixture rejects changed archive coverage', () => {
   const source = tokens(archivePolicySource());
@@ -133,7 +138,8 @@ test('Kupa controller delegates archive ownership and preserves local publicatio
     (row) => row.declaration?.id?.name === 'createDomainsBankController'
   ).declaration;
   const fields = factory.params[0].properties.map((row) => row.key.name);
-  assert.equal(fields.length, 14);
+  assert.equal(fields.length, 15);
+  assert.ok(fields.includes('autoScopePending'));
   assert.ok(fields.includes('archive'));
   for (const old of [
     'readBankTransactions',

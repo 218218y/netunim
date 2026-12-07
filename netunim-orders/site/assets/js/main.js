@@ -125,8 +125,9 @@ const finance=createOrdersFinanceCapability({
     getAccountScope:()=>cloudAuth.getAccountScope(),subscribeAccountScope:(...args)=>cloudAuth.subscribeAccountScope(...args)},
   readAccess:()=>({
     account:cloudAuth.getAccountScope(),connectionMode:'supabase',storageOwner:storageOwner.current(),
+    automaticPending:session.syncCapabilitiesChecking&&!session.syncCapabilitiesError,
     readable:storageOwner.ready&&!storagePreparationActive()&&!session.storageProtocolBlocked&&storageRecovery.isReady(),
-    writable:tab.primaryTab&&storageOwner.writable&&!storagePreparationActive()&&!session.storageProtocolBlocked&&storageRecovery.isReady(),
+    writable:tab.primaryTab&&storageOwner.writable&&!storagePreparationActive()&&!session.storageProtocolBlocked&&!session.syncCapabilitiesError&&storageRecovery.isReady(),
   }),
   revisions:{read:()=>domainRevisions.stamp(['finance','checks','bankDisplay']),touchFinance:()=>domainRevisions.touch('finance'),touchBankDisplay:()=>domainRevisions.touch('bankDisplay')},
   runFinance:financeDerivations.run,
@@ -414,7 +415,8 @@ storageRecovery.bind({
   shared:{primary:recoverSharedChecksV2Primary,readOnly:()=>sharedChecksV2.recoverReadOnly()},
 });
 
-const startupWritable=()=>tab.primaryTab&&!session.storageProtocolBlocked&&storageRecovery.isReady()&&!storagePreparationActive()&&!session.syncCapabilitiesError&&!session.syncCapabilitiesChecking;
+const startupFinanceCanSchedule=()=>tab.primaryTab&&!session.storageProtocolBlocked&&storageRecovery.isReady()&&!storagePreparationActive()&&!session.syncCapabilitiesError;
+const startupWritable=()=>startupFinanceCanSchedule()&&!session.syncCapabilitiesChecking;
 const cloudStartup=createOrdersCloudStartup({
   main:{recoverCursor:()=>storageBrowser.recoverCloudCursor(),open:options=>uiCloud.openCloud(options),
     cloudState:()=>storageBrowser.refreshStorageV2CloudState(),hasLocalWork:()=>stateSnapshots.cloudHasLocalWork(),conflictBlocked:()=>session.cloudConflictBlocked},
@@ -431,9 +433,9 @@ const localServices=createOrdersLocalServices({
   backup:{capture:()=>stateSelectors.prepareState(),save:state=>storageBackup.maybeCreateAutomaticFolderBackup(state)},
 });
 const backgroundStartup=createOrdersBackgroundStartup({
-  polling:{start:()=>syncDocument.startPolling()},finance:{start:()=>finance.runtime.start()},
+  polling:{start:()=>syncDocument.startPolling()},finance:{start:()=>finance.runtime.resume()},
   alerts:{prepare:()=>finance.queries.ensureBankDisplayArchive(),show:()=>uiAlertCenter.showStartupAlerts()},
-  localServices,access:{allowed:startupWritable},
+  localServices,access:{allowed:startupWritable,financeAllowed:startupFinanceCanSchedule},
 });
 
 const lifecycle=createLifecycle({

@@ -115,6 +115,7 @@ test('Kupa Bank operation and pure candidate policy have seven and three APIs wi
   assert.equal(
     declaration(source, 'createDomainsBankController').params[0].properties
       .length,
-    14
+    15
   );
+  assert.ok(declaration(source, 'createDomainsBankController').params[0].properties.some(row=>row.key.name==='autoScopePending'));
 });
