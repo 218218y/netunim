@@ -108,7 +108,9 @@ export async function openMaxNativeBrowser({browserPath,interactive=false,timeou
     dir=await makeProfile();
     const port=await allocate();
     if(!Number.isInteger(port)||port<1024||port>65535) throw startupFailure();
-    child=start(browserPath,[`--remote-debugging-port=${port}`,'--remote-debugging-address=127.0.0.1',`--user-data-dir=${dir}`,'--no-first-run','--no-default-browser-check',LOGIN_URL],{stdio:'ignore',windowsHide:false,shell:false});
+    // Chromium's supported unified headless mode creates no visible window.
+    // Only an explicitly requested manual verification may use a visible UI.
+    child=start(browserPath,[`--remote-debugging-port=${port}`,'--remote-debugging-address=127.0.0.1',`--user-data-dir=${dir}`,'--no-first-run','--no-default-browser-check',...(!interactive?['--headless']:[]),LOGIN_URL],{stdio:'ignore',windowsHide:!interactive,shell:false});
     child.once('error',()=>{exited=true;});child.once('exit',()=>{exited=true;});
     const deadline=clock()+timeoutMs;
     let readyId='',readyAt=0,challenge=false;

@@ -39,7 +39,7 @@ test('browser loads the official URL before the only attachment and cleans up it
   assert.equal(session.page,f.page);
   const [,exe,args,opts]=f.calls.find(row=>row[0]==='spawn');
   assert.equal(exe,'chrome.exe');assert.equal(args.at(-1),url);assert.ok(args.includes('--user-data-dir=isolated-profile'));assert.ok(args.includes(`--remote-debugging-port=${port}`));assert.ok(args.includes('--remote-debugging-address=127.0.0.1'));
-  assert.equal(opts.shell,false);assert.ok(!args.some(arg=>/AutomationControlled|disable-web-security|headless/.test(arg)));
+  assert.equal(opts.shell,false);assert.equal(opts.windowsHide,true);assert.equal(args.filter(arg=>arg==='--headless').length,1);assert.ok(!args.some(arg=>/AutomationControlled|disable-web-security/.test(arg)));
   assert.deepEqual(f.calls.filter(row=>row[0]==='connect'),[['connect',4000,endpoint]]);
   await session.close();await session.close();
   assert.deepEqual(f.calls.filter(row=>['close','kill','remove'].includes(row[0])),[['close'],['remove','isolated-profile']]);
@@ -52,6 +52,8 @@ test('unattended challenge never attaches or retries; diagnostic can wait for us
   assert.deepEqual(automatic.calls.slice(-2),[['kill'],['remove','isolated-profile']]);
   const diagnostic=fixture({interactive:true,targets:now=>now<1500?[challenge]:[target]});
   const session=await openMaxNativeBrowser(diagnostic.options);
+  const [,,args,opts]=diagnostic.calls.find(row=>row[0]==='spawn');
+  assert.equal(opts.windowsHide,false);assert.ok(!args.some(arg=>arg.startsWith('--headless')));
   assert.deepEqual(diagnostic.calls.filter(row=>row[0]==='connect'),[['connect',4500,endpoint]]);await session.close();
   const unresolved=fixture({interactive:true,targets:()=>[challenge]});
   await assert.rejects(openMaxNativeBrowser(unresolved.options),{code:'CREDIT_LOGIN_VERIFICATION_REQUIRED'});
