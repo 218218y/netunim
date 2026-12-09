@@ -19,6 +19,7 @@ max-model.mjs
 max-response-diagnostics.mjs
 credit-monthly-projection.mjs
 max-adapter.mjs
+max-visible-session.mjs
 isracard-group-adapter.mjs
 credit-adapter-factory.mjs
 credit-adapter-wire.mjs

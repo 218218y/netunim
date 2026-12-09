@@ -34,6 +34,8 @@ const creditAdapterBoundaryFiles = [
   'netunim-kupa/bank-bridge/max-model.mjs',
   'netunim-kupa/bank-bridge/credit-monthly-projection.mjs',
   'netunim-kupa/bank-bridge/max-adapter.mjs',
+  'netunim-kupa/bank-bridge/max-visible-session.mjs',
+  'tests/max_visible_session.test.mjs',
   'netunim-kupa/bank-bridge/isracard-group-adapter.mjs',
   'netunim-kupa/bank-bridge/credit-adapter-factory.mjs',
   'netunim-kupa/bank-bridge/credit-adapter-wire.mjs',
@@ -71,6 +73,11 @@ export default [
     languageOptions:{ecmaVersion:'latest',sourceType:'module',globals:globals.node},
     linterOptions:{noInlineConfig:true},
     rules:{'no-undef':'error','no-dupe-keys':'error','no-unreachable':'error','no-async-promise-executor':'error','no-unused-vars':['error',{args:'none',caughtErrors:'none',ignoreRestSiblings:true}]}
+  },
+  {
+    // These DOM names are used only in serialized MAX page.evaluate callbacks.
+    files:['netunim-kupa/bank-bridge/max-adapter.mjs','netunim-kupa/bank-bridge/max-visible-session.mjs'],
+    languageOptions:{globals:{document:'readonly',location:'readonly',getComputedStyle:'readonly',HTMLElement:'readonly',HTMLInputElement:'readonly',Event:'readonly'}}
   },
   {
     // CAL session globals occur only in serialized browser callbacks.

@@ -38,6 +38,7 @@
     "tests/fixtures/checked-credit-provider-decoders.mjs",
     "netunim-kupa/bank-bridge/max-model.mjs",
     "netunim-kupa/bank-bridge/max-adapter.mjs",
+    "netunim-kupa/bank-bridge/max-visible-session.mjs",
     "netunim-kupa/bank-bridge/max-response-diagnostics.mjs",
     "netunim-kupa/bank-bridge/visa-cal-model.mjs",
     "tests/fixtures/checked-finance-automation.mjs",

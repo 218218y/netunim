@@ -1,0 +1,70 @@
+{
+  "maxLoginState": {
+    "before": null,
+    "after": "7256a37934b163b5e2c50aee9fbb462fb00b299cdcc56399138a83c9ddbf9668"
+  },
+  "maxLoginStep": {
+    "before": null,
+    "after": "708af5bafcd1c02bfcb3906e07c816c63e923314cc09d368f7b1a240f84fc78c"
+  },
+  "maxLoginFailure": {
+    "before": null,
+    "after": "27c64a310d3e3f62674c5847ee2e062b2fe401489786a312dd786373f0c9b311"
+  },
+  "scrapeMaxDirect": {
+    "before": "553e6471692739ef8a92133907b63e64238576bc03b40a74c02e87dbf23b2184",
+    "after": "085c0f26543c0322593e0c61dbfb3e220d1be93752fa101d99559a5c1c76167f"
+  },
+  "MaxAdapter": {
+    "before": "fa45f54de4309dbb3c68e4e02f30c2c20fbf81f0cedd20791c3441a71e469507",
+    "after": "a8a837f4596626bbdf9f063bacf57766c3401be1928bdb21f520a329f95035aa"
+  },
+  "MAX_ORIGIN": {
+    "before": null,
+    "after": "d338085b0c653128ef3e072c3e30333d870efe1106d2f3b2010954e3231082b5"
+  },
+  "MAX_LOGIN_URL": {
+    "before": null,
+    "after": "de4e7984a46aa7ef10df5b20feb709f31e1c98767cdada6f5d864afe6f378b29"
+  },
+  "MAX_VISIBLE_LOGIN_TIMEOUT_MS": {
+    "before": null,
+    "after": "d7710b3fa5b9d214c04d546254b274c496def36c38a8ebf0104f989a1e583f7e"
+  },
+  "launchInstalledBrowser": {
+    "before": null,
+    "after": "b769f3947dc902767894cff3c1ea418823df6650c13560ed4d9a61e57a3f1b8d"
+  },
+  "escapeHtml": {
+    "before": null,
+    "after": "ff01a17a103fb68d82f21b2d47f4ce128635000e93944dcbc95a8e31abb12c4b"
+  },
+  "instructions": {
+    "before": null,
+    "after": "28db803a8b24406ce4bc090a8a95fa570a4f1f396ec042ae07316e779ca863eb"
+  },
+  "observeMaxVisiblePage": {
+    "before": null,
+    "after": "e6ab565cdc22b53074ade569fdd97ce01c449ead2699360dd908f329ac94a207"
+  },
+  "fillSavedCredentials": {
+    "before": null,
+    "after": "1c1492c3cf8e0aba4630866a250bfc1c76cf7f0fcccfeeb599600a5aac30edf6"
+  },
+  "submitSavedCredentials": {
+    "before": null,
+    "after": "849953eb35573c23240f4ea545452228cb9efaec2f98b3eeb98cf49eab3283e4"
+  },
+  "navigationContextLost": {
+    "before": null,
+    "after": "03639143dbd06830e920980542e9c1f423a34aeff2aaecb03ab4decc35f0808c"
+  },
+  "loginMaxVisiblePage": {
+    "before": null,
+    "after": "97672359fa79305afb543672027b7e34190efd022ffdf7b1481ec9bf62f6b185"
+  },
+  "createMaxVisibleSession": {
+    "before": null,
+    "after": "06f475f089051a3020d81479a980c6bbd97a6ea6cce2b5756411de76c86718ed"
+  }
+}

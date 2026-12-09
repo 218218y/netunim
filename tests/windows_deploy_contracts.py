@@ -332,7 +332,7 @@ class WindowsBankInstallerRollbackContracts(unittest.TestCase):
             active.mkdir(parents=True)
             for name in files:
                 shutil.copyfile(source / name, active / name)
-            (active / 'server.mjs').write_text(server.replace('BRIDGE_VERSION=94;', 'BRIDGE_VERSION=81;'), encoding='utf8')
+            (active / 'server.mjs').write_text(server.replace('BRIDGE_VERSION=95;', 'BRIDGE_VERSION=81;'), encoding='utf8')
             (active / 'installation-id.txt').write_text('7' * 32)
             backup.mkdir()
             (backup / 'prior.txt').write_text('previous backup')

@@ -27,6 +27,7 @@ import { maxGetJsonWithinPage } from './credit-http.mjs';
 import { coverageError, monthlyCoverageFailure } from './credit-coverage.mjs';
 import { normalizeCreditScrapeAccount } from './credit-transaction-model.mjs';
 import { CreditProviderAdapter } from './credit-adapter-base.mjs';
+import { createMaxVisibleSession } from './max-visible-session.mjs';
 import {maxResponseShape,maxResponseDecision,optionalMaxMonthFailure} from './max-response-diagnostics.mjs';
 
 /**
@@ -36,7 +37,7 @@ import {maxResponseShape,maxResponseDecision,optionalMaxMonthFailure} from './ma
  * @typedef {NonNullable<ReturnType<typeof normalizeMaxRawTransaction>>} MaxTransaction
  * @typedef {{initialize:()=>Promise<unknown>,login:(credentials:CreditProfile['credentials'])=>Promise<unknown>,terminate:(success:boolean)=>Promise<unknown>,page?:CreditPage}} MaxScraper
  * @typedef {{companyId:string,startDate:Date,futureMonthsToScrape:number,combineInstallments:boolean,showBrowser:boolean,executablePath:string|undefined,navigationRetryCount:number,defaultTimeout:number,timeout:number,additionalTransactionInformation:boolean,includeRawTransaction:boolean,outputData:{enableTransactionsFilterByDate:boolean}}} MaxScraperOptions
- * @typedef {import('./credit-adapter-base.mjs').AdapterOptions & {companyId:string,createScraper:(options:MaxScraperOptions)=>MaxScraper}} MaxAdapterOptions
+ * @typedef {import('./credit-adapter-base.mjs').AdapterOptions & {companyId:string,createScraper:(options:MaxScraperOptions)=>MaxScraper,createVisibleSession?:typeof createMaxVisibleSession}} MaxAdapterOptions
  */
 
 /** @param {string} month */
@@ -156,6 +157,8 @@ async function maxLoginFailure(error, adapter, page) {
     const code = status === 403 ? 'CREDIT_AUTOMATION_BLOCKED' : status === 429 ? 'CREDIT_PROVIDER_RATE_LIMITED' : 'CREDIT_PROVIDER_HTTP_ERROR';
     return safeError('MAX דחתה את פתיחת עמוד ההתחברות.', code, { stage: 'LoginPage', httpStatus: status, loginStep: 'navigation' });
   }
+  // The visible session already emits safe, explicit codes and bounded evidence.
+  if (adapter.interactive && String(raw?.code || '').startsWith('CREDIT_')) return creditLoginThrownScrapeFailure(error, adapter.profile);
   const failure = creditLoginThrownScrapeFailure(error, adapter.profile);
   const detail = providerRecord(failure);
   // Explicit issuer failures (wrong credentials, HTTP errors, etc.) take priority.
@@ -181,18 +184,20 @@ async function scrapeMaxDirect(adapter) {
       futureMonths: scope.futureMonths,
       now: adapter.now(),
     }),
-    scraper = adapter.createScraper({
+    scraper = adapter.interactive
+      ? adapter.createVisibleSession({browserPath:adapter.browserPath || '',label:profile.label})
+      : adapter.createScraper({
       companyId: adapter.companyId,
       startDate,
       futureMonthsToScrape: scope.futureMonths,
       combineInstallments: false,
-      showBrowser: adapter.interactive,
+      showBrowser: false,
       executablePath: adapter.browserPath,
       // Upstream retries every non-OK navigation, including 403/429. Do not
       // repeat a rejected issuer request; the provider cooldown owns retries.
       navigationRetryCount: 0,
-      // A person can complete an issuer challenge in a visible browser.
-      defaultTimeout: adapter.interactive ? 120_000 : 45_000,
+      // Explicit visible verification has its own page owner and deadline.
+      defaultTimeout: 45_000,
       timeout: 90_000,
       additionalTransactionInformation: false,
       includeRawTransaction: true,
@@ -418,8 +423,9 @@ export class MaxAdapter extends CreditProviderAdapter {
   /** @param {MaxAdapterOptions} options */
   constructor(options) {
     super(options);
-    this.connectorVersion = MAX_PROVIDER_SCHEMA_VERSION;
+    this.connectorVersion = options.interactive ? `${MAX_PROVIDER_SCHEMA_VERSION}+visible-page-v1` : MAX_PROVIDER_SCHEMA_VERSION;
     this.createScraper = options.createScraper;
+    this.createVisibleSession = options.createVisibleSession || createMaxVisibleSession;
     this.companyId = options.companyId;
     this.browserPath = options.browserPath;
     this.interactive = !!options.interactive;

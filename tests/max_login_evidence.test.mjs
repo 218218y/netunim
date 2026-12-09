@@ -69,15 +69,13 @@ test('explicit bad password remains authoritative and does not inspect the page'
   assert.deepEqual(f.calls.terminate, [false]);
 });
 
-test('only a visible interactive MAX attempt grants the issuer readiness wait more time', async () => {
-  for (const interactive of [false, true]) {
-    const f = fixture({ interactive });
-    await assert.rejects(f.adapter.scrape(), { code: 'CREDIT_LOGIN_TIMEOUT' });
-    assert.equal(f.options().showBrowser, interactive);
-    assert.equal(f.options().defaultTimeout, interactive ? 120_000 : 45_000);
-    assert.equal(f.options().navigationRetryCount, 0);
-    assert.equal(f.calls.login, 1);
-  }
+test('unattended MAX keeps the original pinned scraper and bounded readiness wait', async () => {
+  const f = fixture();
+  await assert.rejects(f.adapter.scrape(), { code: 'CREDIT_LOGIN_TIMEOUT' });
+  assert.equal(f.options().showBrowser, false);
+  assert.equal(f.options().defaultTimeout, 45_000);
+  assert.equal(f.options().navigationRetryCount, 0);
+  assert.equal(f.calls.login, 1);
 });
 
 test('MAX verification evidence survives the profile orchestration and public boundary', async () => {
