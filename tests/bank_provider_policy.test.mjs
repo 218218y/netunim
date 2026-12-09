@@ -10,6 +10,7 @@ const read=name=>{const source=restoreCreditCooldown(fs.readFileSync(new URL('..
 const sources=()=>['server','finance-commands','provider-errors','hapoalim-session','hapoalim-provider','credit-session','credit-provider','hapoalim-json','hapoalim-enrichment','hapoalim-accounts','cheque-images','browser-locator','windows-browser'].map(read);
 const forecast=JSON.parse(fs.readFileSync(new URL('./fixtures/max-forecast-provider-policies.json',import.meta.url),'utf8'));
 const reviewedBoundaries=JSON.parse(fs.readFileSync(new URL('./fixtures/bank-bridge-checked-boundary-policies.json',import.meta.url),'utf8')).provider;
+const maxLoginPublication=JSON.parse(fs.readFileSync(new URL('./fixtures/max-visible-login-publication-policies.json',import.meta.url),'utf8'));
 
 for(const [name,file] of [['Bank and credit provider policies','bank-provider-policy.json'],['Bank session and error policies','bank-session-policy.json'],['Bank read, image and installed-browser policies','bank-read-policy.json']])test(name+' match their reviewed pre-refactor AST fixtures',()=>{
   const fixture=JSON.parse(fs.readFileSync(new URL('./fixtures/'+file,import.meta.url),'utf8'));
@@ -27,6 +28,13 @@ for(const [name,file] of [['Bank and credit provider policies','bank-provider-po
   assert.deepEqual(Object.keys(forecast),['scrapeAllCreditProfiles']);
   for(const [key,{before,after}]of Object.entries(forecast))if(key in fixture.policies){assert.equal(fixture.policies[key],before);fixture.policies[key]=after;}
   for(const [key,{before,after}]of Object.entries(reviewedBoundaries))if(key in fixture.policies){assert.equal(fixture.policies[key],before);fixture.policies[key]=after;}
+  // The only additional provider delta is the three enumerated MAX login states.
+  assert.deepEqual(Object.keys(maxLoginPublication).sort(),['sanitizeCreditDiagnosticEvent','scrapeAllCreditProfiles']);
+  if(file==='bank-provider-policy.json'){
+    const {before,after}=maxLoginPublication.scrapeAllCreditProfiles;
+    assert.equal(fixture.policies.scrapeAllCreditProfiles,before);
+    fixture.policies.scrapeAllCreditProfiles=after;
+  }
   assert.deepEqual(providerPolicyHashes(sources(),Object.keys(fixture.policies)),fixture.policies);
 });
 

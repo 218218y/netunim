@@ -332,7 +332,18 @@ class WindowsBankInstallerRollbackContracts(unittest.TestCase):
             active.mkdir(parents=True)
             for name in files:
                 shutil.copyfile(source / name, active / name)
-            (active / 'server.mjs').write_text(server.replace('BRIDGE_VERSION=96;', 'BRIDGE_VERSION=81;'), encoding='utf8')
+            # The candidate release is declared in the source, not inferred from
+            # the installed process. Keep the previous release deliberately distinct.
+            version_pattern = r'\bconst BRIDGE_VERSION\s*=\s*(\d+)\s*;'
+            versions = re.findall(version_pattern, server)
+            self.assertEqual(len(versions), 1, 'exactly one candidate release declaration')
+            candidate_version = int(versions[0])
+            previous_version = 81
+            self.assertGreater(candidate_version, previous_version)
+            previous_server, replacements = re.subn(version_pattern,
+                f'const BRIDGE_VERSION={previous_version};', server)
+            self.assertEqual(replacements, 1)
+            (active / 'server.mjs').write_text(previous_server, encoding='utf8')
             (active / 'installation-id.txt').write_text('7' * 32)
             backup.mkdir()
             (backup / 'prior.txt').write_text('previous backup')
@@ -397,7 +408,7 @@ class WindowsBankInstallerRollbackContracts(unittest.TestCase):
             try:
                 for attempt in range(60):
                     try:
-                        health(81)
+                        health(previous_version)
                         break
                     except OSError:
                         if attempt == 59:
@@ -410,7 +421,7 @@ class WindowsBankInstallerRollbackContracts(unittest.TestCase):
                     target.unlink()
                     run_bat(install, 1)
                     target.write_bytes(original)
-                    health(81)
+                    health(previous_version)
                     self.assertIsNone(old.poll())
 
                 # These Windows file locks prevent migration or runtime replacement.
@@ -418,7 +429,7 @@ class WindowsBankInstallerRollbackContracts(unittest.TestCase):
                     with deny_delete(target, flags):
                         result = run_bat(install, 1)
                         self.assertIn('restored and verified', result, (root / 'bridge.log').read_text(encoding='utf8'))
-                    health(81)
+                    health(previous_version)
                     self.assertEqual(startup.read_text(), 'old launcher')
                     self.assertEqual(helper.read_text(), 'old helper')
                     self.assertEqual((backup / 'prior.txt').read_text(), 'previous backup')
@@ -427,7 +438,7 @@ class WindowsBankInstallerRollbackContracts(unittest.TestCase):
                 bad_start = "if(process.argv.length===2)process.exit(91);\n"
                 (source / 'server.mjs').write_text(bad_start + server, encoding='utf8')
                 self.assertIn('restored and verified', run_bat(install, 1))
-                health(81)
+                health(previous_version)
                 self.assertEqual(startup.read_text(), 'old launcher')
                 self.assertEqual(helper.read_text(), 'old helper')
                 (source / 'server.mjs').write_text(server, encoding='utf8')
@@ -445,7 +456,7 @@ class WindowsBankInstallerRollbackContracts(unittest.TestCase):
                 self.assertIn('Registered the Bank Bridge sign-in task: ' + task_name, run_bat(install, 0))
                 self.assertFalse(startup.exists())
                 self.assertTrue((active / 'BankBridgeDpapi.exe').is_file())
-                installed = health(94)
+                installed = health(candidate_version)
                 origins = ['https://kupa.bargig-furniture.com', 'https://orders.bargig-furniture.com']
                 admin = (root / 'pairing-v1/admin-token.txt').read_text().strip()
                 keys = []
@@ -459,13 +470,13 @@ class WindowsBankInstallerRollbackContracts(unittest.TestCase):
                     keys.append(grant['token'])
                 self.assertEqual(request('/pairing/admin', admin, {'action': 'finish'})[0], 200)
                 registry = (root / 'pairing-v1/registry.json').read_bytes()
-                for version in (81, 94):
+                for version in (previous_version, candidate_version):
                     run_bat(helper, 0)
                     health(version)
                     self.assertEqual((root / 'pairing-v1/registry.json').read_bytes(), registry)
                     for origin, key in zip(origins, keys):
                         self.assertEqual(request('/status', key, origin=origin)[0], 200)
-                self.assertEqual(health(94)['installationId'], installed['installationId'])
+                self.assertEqual(health(candidate_version)['installationId'], installed['installationId'])
             finally:
                 powershell = system / 'System32/WindowsPowerShell/v1.0/powershell.exe'
                 subprocess.run([str(powershell), '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',

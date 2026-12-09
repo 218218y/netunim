@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {creditProviderFixture,creditProfile,creditResult,gate} from './bank_provider_fixture.mjs';
+import {sanitizeCreditDiagnosticEvent} from '../netunim-kupa/bank-bridge/credit-diagnostic-model.mjs';
+import {bankBridgeCreditErrors} from '../netunim-kupa/bank-bridge/wire-errors.mjs';
 
 test('credit profiles remain sequential, retain identity exclusions and isolate raw samples',async()=>{
   const entered=gate(),held=gate(),order=[];
@@ -37,6 +39,29 @@ test('failed Chromium retains the prior Camoufox cooldown and the original diagn
   const result=await f.scrape([creditProfile('amex','amex')],{previousErrors:[prior]});assert.equal(result.errors.length,2);assert.equal(result.syncedAt,null);
   assert.equal(result.errors[0].code,'CREDIT_LOGIN_FAILED');assert.equal(result.errors[0].loginState,'session-auth-only');assert.equal(result.errors[1].browserEngine,'camoufox');assert.equal(result.errors[1].deferred,true);
   const event=f.calls.find(row=>row[0]==='diagnostic')[1];assert.equal(event.httpStatus,503);assert.equal(event.loginStep,'credentials-submit');
+});
+
+test('MAX login states survive provider, diagnostics and public error boundaries without admitting arbitrary state text',async()=>{
+  const privateState='raw-url:https://example.invalid/private-login-state';
+  for(const state of ['verification-challenge','login-form','landing-ready',privateState]){
+    const f=creditProviderFixture({sessions:{scrape:async()=>{throw Object.assign(new Error('fixture login failure'),{
+      code:'CREDIT_LOGIN_VERIFICATION_REQUIRED',stage:'LoginFlow',loginStep:'landing-readiness',loginState:state
+    })}}});
+    const result=await f.scrape([creditProfile('max-profile')]);
+    const expected=state===privateState?'':state;
+    assert.equal(result.syncedAt,null);
+    assert.equal(result.coreSuccessCount,0);
+    assert.equal(result.errors.length,1);
+    assert.equal(result.errors[0].loginState,expected);
+    assert.equal(result.errors[0].loginStep,'landing-readiness');
+    const event=f.calls.find(row=>row[0]==='diagnostic')[1];
+    assert.equal(event.loginState,expected);
+    // Exercise each downstream allowlist independently, including untrusted input.
+    assert.equal(sanitizeCreditDiagnosticEvent({...event,loginState:state}).loginState,expected);
+    const [publicError]=bankBridgeCreditErrors([{...result.errors[0],loginState:state}]);
+    assert.equal(publicError.loginState||'',expected);
+    assert.ok(!JSON.stringify(publicError).includes(privateState));
+  }
 });
 
 test('no enabled credit profile is rejected before any identity or provider effect',async()=>{

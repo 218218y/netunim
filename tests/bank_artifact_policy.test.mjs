@@ -14,10 +14,18 @@ const logger = fs.readFileSync(
 const fixture = JSON.parse(
   fs.readFileSync(new URL('./fixtures/bank-artifact-policy.json', import.meta.url), 'utf8')
 );
+const maxLoginPublication = JSON.parse(
+  fs.readFileSync(new URL('./fixtures/max-visible-login-publication-policies.json', import.meta.url), 'utf8')
+);
 test('diagnostic sanitization, fingerprints, retention, rotation and append policies preserve the reviewed baseline', () => {
+  // Preserve the immutable baseline and approve only the three MAX login states.
+  assert.deepEqual(Object.keys(maxLoginPublication).sort(), ['sanitizeCreditDiagnosticEvent','scrapeAllCreditProfiles']);
+  const {before,after}=maxLoginPublication.sanitizeCreditDiagnosticEvent;
+  assert.equal(fixture.policies.sanitizeCreditDiagnosticEvent,before);
+  const expected={...fixture.policies,sanitizeCreditDiagnosticEvent:after};
   assert.deepEqual(
-    providerPolicyHashes([restoreCreditCooldown(model), logger], Object.keys(fixture.policies)),
-    fixture.policies
+    providerPolicyHashes([restoreCreditCooldown(model), logger], Object.keys(expected)),
+    expected
   );
 });
 test('diagnostic policy comparison rejects widened raw-key retention and changed log pruning', () => {

@@ -24,6 +24,11 @@ export async function bankStage(t,{prepare=async()=>{},dpapi=false}={}){
   for(const file of staged.split(/\s+/).filter(file=>file.endsWith('.mjs')))await fs.copyFile(path.join(root,file),path.join(runtime,file));
   if(dpapi&&process.platform==='win32')await buildBankDpapi(runtime);
   const entry=path.join(runtime,'server.mjs'),original=await fs.readFile(entry,'utf8');assert.ok(original.includes('const PORT=8765;'));
+  // Read the expected release from the unmodified staged source, not its HTTP output.
+  const versions=[...original.matchAll(/\bconst BRIDGE_VERSION\s*=\s*(\d+)\s*;/g)];
+  assert.equal(versions.length,1,'exactly one declared Bank Bridge release');
+  const bridgeVersion=Number(versions[0][1]);
+  assert.ok(Number.isSafeInteger(bridgeVersion)&&bridgeVersion>0);
   await fs.writeFile(entry,original.replace('const PORT=8765;',`const PORT=${port};`));
   await fs.writeFile(path.join(app,'bridge-token.txt'),'native-fixture-token\n');
   await prepare({runtime,app,directory,port});
@@ -52,5 +57,5 @@ export async function bankStage(t,{prepare=async()=>{},dpapi=false}={}){
     const deadline=process.platform==='win32'?30000:10000;
     req.on('error',reject);req.setTimeout(deadline,()=>req.destroy(new Error(`staged HTTP deadline: ${method} ${new URL(base+target).pathname}`)));req.end(body===undefined?'':JSON.stringify(body));
   });
-  return {directory,runtime,app,port,base,get child(){return child},get exited(){return exited},restart:start,request,output:()=>output};
+  return {directory,runtime,app,port,base,bridgeVersion,get child(){return child},get exited(){return exited},restart:start,request,output:()=>output};
 }
