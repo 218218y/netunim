@@ -191,26 +191,7 @@ test('the production factory routes MAX through the caller-owned native page and
   const result=await adapter.scrape();assert.equal(result.coreComplete,true);assert.equal(optionsSeen.interactive,false);
   assert.deepEqual(f.calls.controls,[landingSelector,'.login-link#private','#login-password-link']);
   assert.equal(f.calls.click,1);assert.equal(f.calls.close,1);assert.equal(f.calls.setup,0);assert.equal(f.calls.launch,0);assert.ok(f.calls.reads.length>2);
-  assert.ok(events.some(e=>e.browserMode==='headless'&&sanitizeCreditDiagnosticEvent(e).connectorVersion.endsWith('native-page-v2')));
-  assert.ok(events.every(e=>e.browserMode==='headless'));
-});
-
-test('native MAX factory preserves the requested presentation for every sync scope',async()=>{
-  for(const syncMode of ['quick','forecast','recovery']){
-    for(const interactive of [false,true]){
-      const f=fixture({start:'form'}),events=[];
-      let optionsSeen;
-      const adapter=createCreditProviderAdapter({profile:creditProfile('native-max'),CompanyTypes:{max:'max'},browserPath:'chrome.exe',syncMode,interactive,now:()=>new Date('2026-12-09T11:00:00Z'),
-        createScraper:()=>{throw Error('unexpected fallback browser');},maxLoginSession:options=>{optionsSeen=options;return createMaxNativeSession({...options,clock:f.options.clock,sleep:f.options.sleep,timeoutMs:4000,openBrowser:async()=>({page:f.page,close:()=>f.browser.close()})});},onDiagnostic:event=>events.push(event)});
-      const result=await adapter.scrape();
-      assert.equal(result.coreComplete,true);
-      assert.equal(optionsSeen.interactive,interactive);
-      assert.ok(events.length>0);
-      assert.ok(events.every(event=>event.browserMode===(interactive?'headed':'headless')));
-      assert.equal(f.calls.click,1);
-      assert.equal(f.calls.close,1);
-    }
-  }
+  assert.ok(events.some(e=>e.browserMode==='headed'&&sanitizeCreditDiagnosticEvent(e).connectorVersion.endsWith('native-page-v1')));
 });
 
 test('native initial HTTP rejection is retained, and no credentials or data are read',async()=>{

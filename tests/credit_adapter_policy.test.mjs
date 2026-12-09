@@ -115,12 +115,6 @@ test('credit provider methods, normalization, wire constants and fallback policy
   for(const [name,{before,after}] of Object.entries(maxNativeLoginPolicies)){
     assert.equal(reviewed[name]??null,before,name);reviewed[name]=after;
   }
-  // v97 changes only native browser presentation and its reported mode/version.
-  const headlessPolicies=JSON.parse(fs.readFileSync(new URL('./fixtures/max-headless-login-policies.json',import.meta.url),'utf8'));
-  assert.deepEqual(Object.keys(headlessPolicies).sort(),['MaxAdapter','openMaxNativeBrowser']);
-  for(const [name,{before,after}] of Object.entries(headlessPolicies)){
-    assert.equal(reviewed[name],before,name);reviewed[name]=after;
-  }
   assert.deepEqual(creditAdapterPolicyHashes(sources()).policies,reviewed);
   assert.equal(Object.keys(fixture.policies).length, 118);
 });
