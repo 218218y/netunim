@@ -2,6 +2,7 @@
 import { CREDIT_SYNC_MODE_QUICK } from './credit-adapter-wire.mjs';
 import { VisaCalAdapter } from './visa-cal-adapter.mjs';
 import { MaxAdapter } from './max-adapter.mjs';
+import { createMaxNativeSession } from './max-visible-session.mjs';
 import { AmexAdapter, IsracardAdapter } from './isracard-group-adapter.mjs';
 import { safeError } from './credit-value-codec.mjs';
 
@@ -23,6 +24,7 @@ export function createCreditProviderAdapter({
   allowCamoufoxFallback = true,
   isracardScrapeImpl = null,
   amexScrapeImpl = null,
+  maxLoginSession = createMaxNativeSession,
 } = {}) {
   const common = {
     profile,
@@ -44,7 +46,7 @@ export function createCreditProviderAdapter({
     amexScrapeImpl,
   };
   if (profile.provider === 'visaCal') return new VisaCalAdapter(common);
-  if (profile.provider === 'max') return new MaxAdapter({ ...common, companyId: CompanyTypes.max });
+  if (profile.provider === 'max') return new MaxAdapter({ ...common, companyId: CompanyTypes.max, createLoginSession: maxLoginSession });
   if (profile.provider === 'isracard')
     return new IsracardAdapter({ ...common, companyId: CompanyTypes.isracard });
   if (profile.provider === 'amex')

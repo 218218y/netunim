@@ -35,7 +35,7 @@ test(
             )
             .replace(
               'createAdapter:createCreditProviderAdapter',
-              "createAdapter:options=>createCreditProviderAdapter({...options,now:()=>new Date('2026-10-13T12:00:00Z')})"
+              "createAdapter:options=>createCreditProviderAdapter({...options,maxLoginSession:()=>options.createScraper({companyId:options.CompanyTypes.max}),now:()=>new Date('2026-10-13T12:00:00Z')})"
             )
         );
       },
@@ -114,7 +114,9 @@ test(
       events.filter((row) => row.stage !== 'request').map((row) => row.stage),
       ['initialize', 'login', 'terminate', 'terminated']
     );
-    assert.equal(events[0].futureMonths, 1);
+    assert.equal(events[0].companyId, 'max');
+    // The login session no longer owns the month scope; the three returned
+    // billing months and five authenticated requests above/below verify it.
     assert.equal(events.at(-2).success, true);
     assert.equal(events.filter((row) => row.stage === 'request').length, 5);
     await fs.access(path.join(f.app, 'diagnostics', 'credit-data-latest.json'));

@@ -37,7 +37,7 @@ import {maxResponseShape,maxResponseDecision,optionalMaxMonthFailure} from './ma
  * @typedef {NonNullable<ReturnType<typeof normalizeMaxRawTransaction>>} MaxTransaction
  * @typedef {{initialize:()=>Promise<unknown>,login:(credentials:CreditProfile['credentials'])=>Promise<unknown>,terminate:(success:boolean)=>Promise<unknown>,page?:CreditPage}} MaxScraper
  * @typedef {{companyId:string,startDate:Date,futureMonthsToScrape:number,combineInstallments:boolean,showBrowser:boolean,executablePath:string|undefined,navigationRetryCount:number,defaultTimeout:number,timeout:number,additionalTransactionInformation:boolean,includeRawTransaction:boolean,outputData:{enableTransactionsFilterByDate:boolean}}} MaxScraperOptions
- * @typedef {import('./credit-adapter-base.mjs').AdapterOptions & {companyId:string,createScraper:(options:MaxScraperOptions)=>MaxScraper,createVisibleSession?:typeof createMaxVisibleSession}} MaxAdapterOptions
+ * @typedef {import('./credit-adapter-base.mjs').AdapterOptions & {companyId:string,createScraper:(options:MaxScraperOptions)=>MaxScraper,createVisibleSession?:typeof createMaxVisibleSession,createLoginSession?:(options:{browserPath:string,interactive:boolean})=>MaxScraper}} MaxAdapterOptions
  */
 
 /** @param {string} month */
@@ -158,7 +158,7 @@ async function maxLoginFailure(error, adapter, page) {
     return safeError('MAX דחתה את פתיחת עמוד ההתחברות.', code, { stage: 'LoginPage', httpStatus: status, loginStep: 'navigation' });
   }
   // The visible session already emits safe, explicit codes and bounded evidence.
-  if (adapter.interactive && String(raw?.code || '').startsWith('CREDIT_')) return creditLoginThrownScrapeFailure(error, adapter.profile);
+  if ((adapter.interactive || adapter.createLoginSession) && String(raw?.code || '').startsWith('CREDIT_')) return creditLoginThrownScrapeFailure(error, adapter.profile);
   const failure = creditLoginThrownScrapeFailure(error, adapter.profile);
   const detail = providerRecord(failure);
   // Explicit issuer failures (wrong credentials, HTTP errors, etc.) take priority.
@@ -184,7 +184,9 @@ async function scrapeMaxDirect(adapter) {
       futureMonths: scope.futureMonths,
       now: adapter.now(),
     }),
-    scraper = adapter.interactive
+    scraper = adapter.createLoginSession
+      ? adapter.createLoginSession({browserPath:adapter.browserPath || '',interactive:adapter.interactive})
+      : adapter.interactive
       ? adapter.createVisibleSession({browserPath:adapter.browserPath || '',label:profile.label})
       : adapter.createScraper({
       companyId: adapter.companyId,
@@ -415,7 +417,9 @@ async function scrapeMaxDirect(adapter) {
     if (initialized)
       try {
         await scraper.terminate(success);
-      } catch {}
+      } catch {
+        adapter.event({stage:'BrowserCleanup',errorClass:'CREDIT_CONNECTOR_COMPATIBILITY_ERROR'});
+      }
   }
 }
 
@@ -423,7 +427,9 @@ export class MaxAdapter extends CreditProviderAdapter {
   /** @param {MaxAdapterOptions} options */
   constructor(options) {
     super(options);
-    this.connectorVersion = options.interactive ? `${MAX_PROVIDER_SCHEMA_VERSION}+visible-page-v1` : MAX_PROVIDER_SCHEMA_VERSION;
+    this.createLoginSession = options.createLoginSession;
+    if (this.createLoginSession) this.browserMode = 'headed';
+    this.connectorVersion = this.createLoginSession ? MAX_PROVIDER_SCHEMA_VERSION.replace('upstream-login-6.13.0','native-page-v1') : options.interactive ? `${MAX_PROVIDER_SCHEMA_VERSION}+visible-page-v1` : MAX_PROVIDER_SCHEMA_VERSION;
     this.createScraper = options.createScraper;
     this.createVisibleSession = options.createVisibleSession || createMaxVisibleSession;
     this.companyId = options.companyId;

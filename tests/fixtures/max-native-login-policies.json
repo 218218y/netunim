@@ -1,0 +1,94 @@
+{
+  "maxLoginFailure": {
+    "before": "27c64a310d3e3f62674c5847ee2e062b2fe401489786a312dd786373f0c9b311",
+    "after": "49d7a947ee8f6fb1cc4bdf4af54b050d2074b40449ad2cce3253b62026e46380"
+  },
+  "scrapeMaxDirect": {
+    "before": "085c0f26543c0322593e0c61dbfb3e220d1be93752fa101d99559a5c1c76167f",
+    "after": "59a29a86a72e9423cf3456621998da16706ed0500325a8b5481b09c58c67f09b"
+  },
+  "MaxAdapter": {
+    "before": "a8a837f4596626bbdf9f063bacf57766c3401be1928bdb21f520a329f95035aa",
+    "after": "ff99ca917c82f9a021a2cc61336e66a497dc3ef2a74b3d42a0ee0e832547a181"
+  },
+  "loginMaxVisiblePage": {
+    "before": "97672359fa79305afb543672027b7e34190efd022ffdf7b1481ec9bf62f6b185",
+    "after": "90a20717c41976095699d6b6719f1de6226dc7bf4f2ac34696b4257eabed94cb"
+  },
+  "createCreditProviderAdapter": {
+    "before": "dcd1cae395cde566530036f2280b8b40fdf50020c243bf22b275ae97df4140e6",
+    "after": "cb8c041eb5ff703f06e576be215b762996e86bd96d048160fc8c9a22f786de8b"
+  },
+  "advanceMaxLogin": {
+    "before": null,
+    "after": "2fa9d2c5d8cfa51137c6002df1bd6bfc297401234abd887ead96ffaa2d3d6725"
+  },
+  "createMaxNativeSession": {
+    "before": null,
+    "after": "29b34c969b5b2d7d0f04d227447c4e564b30072a766dc0e4248c34c91b3684d5"
+  },
+  "LOGIN_URL": {
+    "before": null,
+    "after": "ac823f768c952f8f1beb1528d79b240fa4bae2ad0f5abdcdf7a64f3b2a2622c4"
+  },
+  "LOGIN_ORIGIN": {
+    "before": null,
+    "after": "74df0b7ac94864295d4840837cf97f4276ac978c2bb0678bfefc309db5073068"
+  },
+  "delay": {
+    "before": null,
+    "after": "cb3dd01c3a7e78316342c7f767ab8b519d94358753d6b5c5564b30f58f597a56"
+  },
+  "run": {
+    "before": null,
+    "after": "f95d3989c086f3e038f0c258753e26e48b0792de7118e297754664745ce12d76"
+  },
+  "startupFailure": {
+    "before": null,
+    "after": "7e9642fa3e279850fb2819041bf4af9964c239b346df03d78a8f4162f6938c2b"
+  },
+  "verificationFailure": {
+    "before": null,
+    "after": "832cbf0cc5c2cc3759ba4dad7f7285df8818b640a69f8c1eeb265f586b0c2216"
+  },
+  "timeoutFailure": {
+    "before": null,
+    "after": "0fbe7a778eff2dbe66fa0be4f19e7b5b92bd2efbc316ea6cee41ba4cfed1fb99"
+  },
+  "allocatePort": {
+    "before": null,
+    "after": "cc5387f02cf634f7bcbe72d6e7efea31283a1e67f1cac38e37d3a5085d7eedd4"
+  },
+  "maxDebugListenerOwned": {
+    "before": null,
+    "after": "b8294e7fbd5ef53b15e02fc9202a7985854958575245db408f103c0dadc058d3"
+  },
+  "ownsPort": {
+    "before": null,
+    "after": "46cb47ae4dc0105ac697a255a93626eb5c241a537b011486f7acf4bf7a82a37b"
+  },
+  "isLoginUrl": {
+    "before": null,
+    "after": "74dba528b09e8c1527abeadb54e95ca4e36e32d0e78691c5465314a60cf98021"
+  },
+  "classifyMaxStartupTargets": {
+    "before": null,
+    "after": "9193bc482f9927165d3a3f904f3e0684cabfe2fc4b505188f0697928b8ccfee0"
+  },
+  "readDebug": {
+    "before": null,
+    "after": "2a000c1029a6b04969b8d3c20025cd9b2336468b115de3140246679ff593a537"
+  },
+  "connectInstalled": {
+    "before": null,
+    "after": "5427e6c512ebcf45568889e0cac4e0f15c763bac9f23457c072661ef7ec5b1b3"
+  },
+  "browserEndpoint": {
+    "before": null,
+    "after": "3a6a060c6697361eb4d78ca435ab9966050f0357efe8486be0b53b4cb8db57cb"
+  },
+  "openMaxNativeBrowser": {
+    "before": null,
+    "after": "8bf3bab1b5ed6993d705ca7a0c6a21f93af4258accf83072bb5dc1e3ea199f76"
+  }
+}

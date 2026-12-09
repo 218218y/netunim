@@ -22,6 +22,7 @@ const modules = [
   'credit-monthly-projection',
   'max-adapter',
   'max-visible-session',
+  'max-native-browser',
   'isracard-group-adapter',
   'credit-adapter-factory',
   'credit-adapter-wire',
@@ -48,6 +49,7 @@ const maxForecastPolicies=JSON.parse(fs.readFileSync(new URL('./fixtures/max-for
 const maxEmptyPolicies=JSON.parse(fs.readFileSync(new URL('./fixtures/max-empty-policies.json',import.meta.url),'utf8'));
 const monthIntegrityPolicies=JSON.parse(fs.readFileSync(new URL('./fixtures/credit-month-integrity-policies.json',import.meta.url),'utf8'));
 const providerDecoderPolicies=JSON.parse(fs.readFileSync(new URL('./fixtures/credit-provider-decoder-policies.json',import.meta.url),'utf8'));
+const maxNativeLoginPolicies=JSON.parse(fs.readFileSync(new URL('./fixtures/max-native-login-policies.json',import.meta.url),'utf8'));
 const maxVisibleLoginPolicies=JSON.parse(fs.readFileSync(new URL('./fixtures/max-visible-login-policies.json',import.meta.url),'utf8'));
 const reviewedBoundaries=JSON.parse(fs.readFileSync(new URL('./fixtures/bank-bridge-checked-boundary-policies.json',import.meta.url),'utf8')).credit;
 
@@ -106,6 +108,11 @@ test('credit provider methods, normalization, wire constants and fallback policy
   // Review those helpers together with the narrowly scoped visible MAX page owner;
   // all other financial policy hashes and original baselines remain unchanged.
   for(const [name,{before,after}] of Object.entries(maxVisibleLoginPolicies)){
+    assert.equal(reviewed[name]??null,before,name);reviewed[name]=after;
+  }
+  // The native MAX login owns browser startup and its one attachment, not
+  // transaction decoding. Keep all unrelated historical hashes unchanged.
+  for(const [name,{before,after}] of Object.entries(maxNativeLoginPolicies)){
     assert.equal(reviewed[name]??null,before,name);reviewed[name]=after;
   }
   assert.deepEqual(creditAdapterPolicyHashes(sources()).policies,reviewed);

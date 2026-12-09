@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
-import { createMaxVisibleSession, loginMaxVisiblePage, observeMaxVisiblePage, MAX_VISIBLE_LOGIN_TIMEOUT_MS } from '../netunim-kupa/bank-bridge/max-visible-session.mjs';
+import { createMaxVisibleSession, createMaxNativeSession, loginMaxVisiblePage, observeMaxVisiblePage, MAX_VISIBLE_LOGIN_TIMEOUT_MS } from '../netunim-kupa/bank-bridge/max-visible-session.mjs';
 import { MaxAdapter } from '../netunim-kupa/bank-bridge/max-adapter.mjs';
+import { createCreditProviderAdapter } from '../netunim-kupa/bank-bridge/credit-adapter-factory.mjs';
 import { creditProviderFixture, creditProfile } from './bank_provider_fixture.mjs';
 import { sanitizeCreditDiagnosticEvent } from '../netunim-kupa/bank-bridge/credit-diagnostic-model.mjs';
 
@@ -14,9 +15,9 @@ const credentials = {username:'synthetic-user', password:' synthetic secret '};
 
 // Execute the actual in-page functions against a small DOM boundary. No real
 // issuer, credentials, browser fingerprint modifications, or CAPTCHA service.
-function fixture({start='instructions', afterSubmit='authenticated', onSleep=()=>{}, onClick, initialUrl='about:blank', launchError, setupError}={}) {
+function fixture({start='instructions', afterSubmit='authenticated', onSleep=()=>{}, onClick, initialUrl='about:blank', launchError, setupError, initialStatus=200}={}) {
   let state = start, elapsed = 0, sleeps = 0, responseListener, closed = false, launchOptions, instructions;
-  const calls = {launch:0,close:0,fill:0,click:0,reads:[],setup:0,newPage:0};
+  const calls = {launch:0,close:0,fill:0,click:0,reads:[],setup:0,newPage:0,controls:[]};
   const frame = {};
   class HTMLElement {
     disabled = false;
@@ -34,6 +35,9 @@ function fixture({start='instructions', afterSubmit='authenticated', onSleep=()=
   }
   const user = new HTMLInputElement('text'), pass = new HTMLInputElement('password'), button = new HTMLElement(), form = new HTMLElement();
   form.querySelector = selector => ({'#user-name':user,'#password':pass,'.general-button.send-me-code':button})[selector] || null;
+  const loginControls = Object.fromEntries([['landing',landingSelector,'private'],['private','.login-link#private','password-tab'],['password-tab','#login-password-link','form']].map(([from,selector,to])=>{
+    const element=new HTMLElement();element.click=()=>{calls.controls.push(selector);state=to;};return [from,{selector,element}];
+  }));
   const document = {
     querySelectorAll(selector){
       if ((state==='form'||state==='foreign-form') && [formSelector,'#user-name','#password'].includes(selector)) return [form];
@@ -43,7 +47,7 @@ function fixture({start='instructions', afterSubmit='authenticated', onSleep=()=
       if(state==='provider-error' && selector==='#popupCardHoldersLoginError') return [form];
       return [];
     },
-    querySelector(selector){return (state==='form'||state==='foreign-form') && selector===formSelector ? form : null;}
+    querySelector(selector){return (state==='form'||state==='foreign-form') && selector===formSelector ? form : loginControls[state]?.selector===selector?loginControls[state].element:null;}
   };
   const urls={instructions:initialUrl,landing:`${issuer}/login`,form:`${issuer}/login`,challenge:`${issuer}/7f7c01e221604f25/?ssk=botmanager_support&secret=private`,authenticated:`${issuer}/homepage/personal`,insurance:`${issuer}/insurance/personal`,invalid:`${issuer}/login`,expired:`${issuer}/renew-password`,'provider-error':`${issuer}/login`,'foreign-form':'https://example.invalid/login','foreign-auth':'https://example.invalid/homepage/personal',challengeWithForm:`${issuer}/login?ssk=botmanager_support`};
   const page={
@@ -53,7 +57,7 @@ function fixture({start='instructions', afterSubmit='authenticated', onSleep=()=
     on(event,listener){assert.equal(event,'response');responseListener=listener;},
     async setContent(html){calls.setup++;instructions=html;if(setupError)throw setupError;},
     async evaluate(fn,...args){
-      if(args.length===1){
+      if(args.length===1 && typeof args[0]==='string'){
         assert.ok(state==='authenticated'||state==='insurance','data requests are permitted only after authentication');
         calls.reads.push(args[0]);
         let data={result:[]};
@@ -61,7 +65,7 @@ function fixture({start='instructions', afterSubmit='authenticated', onSleep=()=
         if(args[0].includes('getTransactionsAndGraphs'))data={result:{transactions:[]}};
         return {status:200,body:JSON.stringify(data),retryAfter:''};
       }
-      return runInNewContext(`(${fn.toString()})(...args)`,{args,URL,location:new URL(page.url()),document,HTMLElement,HTMLInputElement,Event,getComputedStyle:()=>({display:'block',visibility:'visible'})});
+      return runInNewContext(`(${fn.toString()})(...args)`,{args,URL,location:new URL(page.url()),document,HTMLElement,HTMLInputElement,Event,performance:{getEntriesByType:()=>[{responseStatus:initialStatus}]},getComputedStyle:()=>({display:'block',visibility:'visible'})});
     },
   };
   const browser={pages:async()=>[page],newPage:async()=>{calls.newPage++;return page;},close:async()=>{calls.close++;closed=true;}};
@@ -176,4 +180,34 @@ test('actual adapter hands the authenticated page to the unchanged data owner an
   assert.equal(windows[0].user.value,'max-one');assert.equal(windows[1].user.value,'max-two');
   assert.ok(events.some(e=>String(e.connectorVersion).endsWith('+visible-page-v1')));
   assert.doesNotMatch(JSON.stringify(events.map(sanitizeCreditDiagnosticEvent)),/exact synthetic credit secret/);
+});
+
+
+test('the production factory routes MAX through the caller-owned native page and ordinary login controls',async()=>{
+  const f=fixture({start:'landing'}), events=[];
+  let optionsSeen;
+  const adapter=createCreditProviderAdapter({profile:creditProfile('native-max'),CompanyTypes:{max:'max'},browserPath:'chrome.exe',now:()=>new Date('2026-12-09T11:00:00Z'),
+    createScraper:()=>{throw Error('upstream browser must not be constructed');},maxLoginSession:options=>{optionsSeen=options;return createMaxNativeSession({...options,clock:f.options.clock,sleep:f.options.sleep,timeoutMs:4000,openBrowser:async()=>({page:f.page,close:()=>f.browser.close()})});},onDiagnostic:event=>events.push(event)});
+  const result=await adapter.scrape();assert.equal(result.coreComplete,true);assert.equal(optionsSeen.interactive,false);
+  assert.deepEqual(f.calls.controls,[landingSelector,'.login-link#private','#login-password-link']);
+  assert.equal(f.calls.click,1);assert.equal(f.calls.close,1);assert.equal(f.calls.setup,0);assert.equal(f.calls.launch,0);assert.ok(f.calls.reads.length>2);
+  assert.ok(events.some(e=>e.browserMode==='headed'&&sanitizeCreditDiagnosticEvent(e).connectorVersion.endsWith('native-page-v1')));
+});
+
+test('native initial HTTP rejection is retained, and no credentials or data are read',async()=>{
+  for(const [initialStatus,code] of [[403,'CREDIT_AUTOMATION_BLOCKED'],[429,'CREDIT_PROVIDER_RATE_LIMITED'],[503,'CREDIT_PROVIDER_HTTP_ERROR']]){
+    const f=fixture({start:'form',initialStatus}),session=createMaxNativeSession({browserPath:'chrome.exe',interactive:false,openBrowser:async()=>({page:f.page,close:()=>f.browser.close()})});
+    await assert.rejects(session.initialize(),e=>e.code===code&&e.httpStatus===initialStatus);await session.terminate();
+    assert.equal(f.calls.click,0);assert.equal(f.calls.fill,0);assert.equal(f.calls.close,1);assert.deepEqual(f.calls.reads,[]);
+  }
+});
+
+test('native automatic login stops at a post-attachment challenge; diagnostic waits for user',async()=>{
+  const f=fixture({start:'challenge'}),g=fixture({start:'challenge',onSleep:(n,c)=>{if(n===2)c.setState('form');}});
+  for(const [item,interactive] of [[f,false],[g,true]]){
+    const session=createMaxNativeSession({browserPath:'chrome.exe',interactive,clock:item.options.clock,sleep:item.options.sleep,timeoutMs:4000,openBrowser:async()=>({page:item.page,close:()=>item.browser.close()})});
+    await session.initialize();
+    try {if(interactive)assert.deepEqual(await session.login(credentials),{success:true});else await assert.rejects(session.login(credentials),{code:'CREDIT_LOGIN_VERIFICATION_REQUIRED'});}finally{await session.terminate();}
+    assert.equal(item.calls.click,interactive?1:0);assert.equal(item.calls.close,1);
+  }
 });

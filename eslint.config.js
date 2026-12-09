@@ -35,6 +35,8 @@ const creditAdapterBoundaryFiles = [
   'netunim-kupa/bank-bridge/credit-monthly-projection.mjs',
   'netunim-kupa/bank-bridge/max-adapter.mjs',
   'netunim-kupa/bank-bridge/max-visible-session.mjs',
+  'netunim-kupa/bank-bridge/max-native-browser.mjs',
+  'tests/max_native_browser.test.mjs',
   'tests/max_visible_session.test.mjs',
   'netunim-kupa/bank-bridge/isracard-group-adapter.mjs',
   'netunim-kupa/bank-bridge/credit-adapter-factory.mjs',
