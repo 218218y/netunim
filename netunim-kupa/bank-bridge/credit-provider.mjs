@@ -99,7 +99,7 @@ export function createCreditProvider({ sessions, identity, diagnostics }) {
                     providerStatus: String(error?.providerStatus || '').slice(0, 24), 
                     providerReturnCode: String(error?.providerReturnCode || '').slice(0, 24), 
                     loginStep: ['navigation', 'landing-readiness', 'open-login-popup', 'credentials-submit', 'post-submit-navigation', 'result-detection'].includes(String(error?.loginStep || '')) ? String(error.loginStep) : '', 
-                    loginState: ['authenticated-session', 'session-init-only', 'session-auth-only', 'invalid-password-route', 'change-password-route', 'connect-frame', 'dashboard-url', 'no-connect-frame', 'unavailable'].includes(String(error?.loginState || '')) ? String(error.loginState) : '', 
+                    loginState: ['authenticated-session', 'session-init-only', 'session-auth-only', 'invalid-password-route', 'change-password-route', 'connect-frame', 'dashboard-url', 'no-connect-frame', 'verification-challenge', 'login-form', 'landing-ready', 'unavailable'].includes(String(error?.loginState || '')) ? String(error.loginState) : '', 
                     fallbackFromBrowserEngine, 
                     fallbackFromCode: String(error?.fallbackFromCode || '').slice(0, 80), 
                     fallbackFromStage: String(error?.fallbackFromStage || '').slice(0, 80), 

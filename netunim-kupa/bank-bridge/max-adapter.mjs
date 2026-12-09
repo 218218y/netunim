@@ -101,6 +101,76 @@ function maxMonthlyAccounts({
   return accounts;
 }
 
+// Only inspect bounded, visible login evidence. Never export URLs, HTML, input
+// values or credentials, and never solve or dismiss an issuer challenge.
+/** @param {CreditPage | undefined} page */
+async function maxLoginState(page) {
+  if (!page || typeof page.evaluate !== 'function') return 'unavailable';
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  try {
+    const observation = page.evaluate(async () => {
+      /** @param {Element} element */
+      const visible = element => {
+        const style = getComputedStyle(element), rect = element.getBoundingClientRect();
+        return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
+      };
+      /** @param {string} selector */
+      const hasVisible = selector => Array.from(document.querySelectorAll(selector)).some(visible);
+      const loginForm = hasVisible('#user-name') && hasVisible('#password');
+      const landing = hasVisible('.personal-area > a.go-to-personal-area');
+      const captcha = hasVisible('iframe[src*="hcaptcha.com"], iframe[src*="hcaptcha.net"]');
+      // The Radware challenge reported upstream has this query marker. Do not
+      // return the URL or query string (which may contain session identifiers).
+      const challengeRoute = new URL(location.href).searchParams.get('ssk') === 'botmanager_support';
+      if (!loginForm && !landing && (captcha || challengeRoute)) return 'verification-challenge';
+      if (loginForm) return 'login-form';
+      if (landing) return 'landing-ready';
+      return 'unavailable';
+    });
+    const state = await Promise.race([observation, new Promise(resolve => { timer = setTimeout(() => resolve('unavailable'), 3_000); })]);
+    return ['verification-challenge', 'login-form', 'landing-ready'].includes(String(state)) ? String(state) : 'unavailable';
+  } catch { return 'unavailable'; }
+  finally { if (timer !== undefined) clearTimeout(timer); }
+}
+
+/** @param {unknown} error */
+function maxLoginStep(error) {
+  const message = String(providerRecord(error)?.message || '');
+  if (message.includes('.personal-area > a.go-to-personal-area')) return 'landing-readiness';
+  if (/#login-password-link|#login-password\.tab-pane|\.login-link#private/.test(message)) return 'open-login-popup';
+  if (/#user-name|#password|send-me-code/.test(message)) return 'credentials-submit';
+  if (/waiting for redirect/i.test(message)) return 'post-submit-navigation';
+  if (/navigation timeout/i.test(message)) return 'navigation';
+  return '';
+}
+
+/** @param {unknown} error @param {MaxAdapter} adapter @param {CreditPage | undefined} page */
+async function maxLoginFailure(error, adapter, page) {
+  // The pinned browser base throws this exact error for a rejected navigation.
+  // Preserve only the numeric HTTP status, never the URL in the exception.
+  const raw = providerRecord(error);
+  const statusMatch = /^Failed to navigate to url .*?, status code: (\d{3})$/i.exec(String(raw?.message || ''));
+  const status = Number(statusMatch?.[1]);
+  if (!String(raw?.code || '').startsWith('CREDIT_') && status >= 400 && status <= 599) {
+    const code = status === 403 ? 'CREDIT_AUTOMATION_BLOCKED' : status === 429 ? 'CREDIT_PROVIDER_RATE_LIMITED' : 'CREDIT_PROVIDER_HTTP_ERROR';
+    return safeError('MAX דחתה את פתיחת עמוד ההתחברות.', code, { stage: 'LoginPage', httpStatus: status, loginStep: 'navigation' });
+  }
+  const failure = creditLoginThrownScrapeFailure(error, adapter.profile);
+  const detail = providerRecord(failure);
+  // Explicit issuer failures (wrong credentials, HTTP errors, etc.) take priority.
+  if (!detail || !['CREDIT_LOGIN_TIMEOUT', 'CREDIT_LOGIN_UI_UNAVAILABLE', 'CREDIT_SCRAPE_FAILED'].includes(String(detail.code))) return failure;
+  const loginStep = maxLoginStep(error), loginState = await maxLoginState(page);
+  if (loginState === 'verification-challenge') {
+    return safeError('MAX מציגה בדיקת אבטחה הדורשת אימות ידני בדפדפן. לא ניתן להשלים סנכרון אוטומטי עד שהאתר מאפשר כניסה.',
+      'CREDIT_LOGIN_VERIFICATION_REQUIRED', { stage: 'LoginFlow', loginStep, loginState });
+  }
+  // A missing selector alone is not evidence of CAPTCHA or wrong credentials.
+  detail.loginStep = loginStep;
+  detail.loginState = loginState;
+  return failure;
+}
+
 /** @param {MaxAdapter} adapter @returns {Promise<CreditProfileResult>} */
 async function scrapeMaxDirect(adapter) {
   const profile = adapter.profile,
@@ -118,8 +188,11 @@ async function scrapeMaxDirect(adapter) {
       combineInstallments: false,
       showBrowser: adapter.interactive,
       executablePath: adapter.browserPath,
-      navigationRetryCount: 1,
-      defaultTimeout: 45_000,
+      // Upstream retries every non-OK navigation, including 403/429. Do not
+      // repeat a rejected issuer request; the provider cooldown owns retries.
+      navigationRetryCount: 0,
+      // A person can complete an issuer challenge in a visible browser.
+      defaultTimeout: adapter.interactive ? 120_000 : 45_000,
       timeout: 90_000,
       additionalTransactionInformation: false,
       includeRawTransaction: true,
@@ -137,17 +210,20 @@ async function scrapeMaxDirect(adapter) {
     let loginResult;
     try {
       loginResult = await scraper.login(profile.credentials);
+      requireCreditLoginSuccess(loginResult, profile);
     } catch (error) {
-      const failure = creditLoginThrownScrapeFailure(error, profile);
+      const failure = await maxLoginFailure(error, adapter, scraper.page);
       const detail = providerRecord(failure);
       adapter.event({
         stage: detail?.stage || 'LoginFlow',
         durationMs: Date.now() - loginStarted,
         errorClass: failure.code,
+        httpStatus: detail?.httpStatus,
+        loginStep: detail?.loginStep,
+        loginState: detail?.loginState,
       });
       throw failure;
     }
-    requireCreditLoginSuccess(loginResult, profile);
     adapter.event({ stage: 'Login', durationMs: Date.now() - loginStarted });
     const page = scraper?.page;
     if (!page || typeof page.evaluate !== 'function')
@@ -326,6 +402,8 @@ async function scrapeMaxDirect(adapter) {
       httpStatus: detail?.httpStatus,
       providerStatus: detail?.providerStatus,
       providerReturnCode: detail?.providerReturnCode,
+      loginStep: detail?.loginStep,
+      loginState: detail?.loginState,
     });
     throw failure;
   } finally {

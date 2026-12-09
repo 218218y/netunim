@@ -24,7 +24,9 @@ for (const [codes, message] of [
   [['CHANGE_PASSWORD', 'CREDIT_CHANGE_PASSWORD'], 'הספק דורש החלפת סיסמה באתר שלו לפני המשך הסנכרון.'],
   [['ACCOUNT_BLOCKED', 'CREDIT_ACCOUNT_BLOCKED'], 'הספק חסם את החשבון. יש לבדוק את מצב החשבון באתר הספק.'],
   [['AUTH_REQUIRED', 'SILENT_AUTH_TIMEOUT', 'BANK_SESSION_NOT_READY', 'CREDIT_AUTH_TOKEN_MISSING', 'CREDIT_SESSION_INIT_MISSING'], 'יש לפתוח אימות אצל הספק ולהשלים את ההתחברות.'],
-  [['INTERACTIVE_AUTH_TIMEOUT', 'TIMEOUT', 'CREDIT_LOGIN_TIMEOUT'], 'זמן ההתחברות הסתיים. אפשר לפתוח שוב אימות ולהשלים אותו.'],
+  [['CREDIT_LOGIN_VERIFICATION_REQUIRED'], 'MAX מציגה בדיקת אבטחה. יש לפתוח חלון אבחון ולהשלים את הבדיקה ידנית אם האתר מאפשר זאת. אין צורך לשנות סיסמה.'],
+  [['CREDIT_LOGIN_TIMEOUT'], 'מסלול ההתחברות לא הגיע לשלב הבא בזמן. פתח חלון אבחון כדי לבדוק מה מוצג באתר החברה.'],
+  [['INTERACTIVE_AUTH_TIMEOUT', 'TIMEOUT'], 'זמן ההתחברות הסתיים. אפשר לפתוח שוב אימות ולהשלים אותו.'],
   [['INTERACTIVE_BROWSER_CLOSED', 'BANK_PAGE_CLOSED'], 'חלון האימות נסגר לפני שהפעולה הושלמה.'],
   [['BROWSER_NOT_FOUND', 'BROWSER_START_FAILED', 'WINDOWS_REQUIRED', 'CREDIT_BROWSER_RUNTIME_MISSING', 'CREDIT_CAMOUFOX_RUNTIME_MISSING', 'CREDIT_CAMOUFOX_STARTUP_FAILED', 'CREDIT_CAMOUFOX_PROFILE_IN_USE'], 'לא ניתן להפעיל את דפדפן המחבר. בדוק את ההתקנה ואת חלונות האימות הפתוחים במחשב.'],
   [['CREDIT_DUPLICATE_LOGIN'], 'כבר קיים חיבור לאותה זהות בחברת האשראי. חיבור אחד מחזיר את כל הכרטיסים שלה.'],
@@ -71,7 +73,7 @@ export function bankBridgeCreditErrors(errors) {
       ['fallbackFromBrowserEngine', ['chromium', 'camoufox']], ['severity', ['error', 'warning', 'deferred', 'info']],
       ['component', ['core_transactions', 'forecast_transactions', 'pending', 'frames', 'profile']], ['tier', ['core', 'forecast', 'history']],
       ['loginStep', ['navigation', 'landing-readiness', 'open-login-popup', 'credentials-submit', 'post-submit-navigation', 'result-detection']],
-      ['loginState', ['authenticated-session', 'session-init-only', 'session-auth-only', 'invalid-password-route', 'change-password-route', 'connect-frame', 'dashboard-url', 'no-connect-frame', 'unavailable']],
+      ['loginState', ['authenticated-session', 'session-init-only', 'session-auth-only', 'invalid-password-route', 'change-password-route', 'connect-frame', 'dashboard-url', 'no-connect-frame', 'verification-challenge', 'login-form', 'landing-ready', 'unavailable']],
     ]) if (allowed.includes(error?.[key])) row[key] = error[key];
     if (typeof error?.month === 'string' && /^\d{4}-(?:0[1-9]|1[0-2])$/.test(error.month)) row.month = error.month;
     if (typeof error?.accountSuffix === 'string' && /^\d{4}$/.test(error.accountSuffix)) row.accountSuffix = error.accountSuffix;

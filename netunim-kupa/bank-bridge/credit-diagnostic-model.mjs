@@ -226,7 +226,7 @@ export function sanitizeCreditDiagnosticEvent(value = {}) {
       'change-password-route',
       'connect-frame',
       'dashboard-url',
-      'no-connect-frame',
+      'no-connect-frame', 'verification-challenge', 'login-form', 'landing-ready',
       'unavailable',
     ].includes(String(value.loginState || ''))
       ? String(value.loginState)

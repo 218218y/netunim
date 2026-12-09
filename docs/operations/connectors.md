@@ -3,7 +3,7 @@
 Install the connectors independently from the verified checkout on each Windows
 computer that needs them. The current source versions and installers are:
 
-1. Bank Bridge **93** via [install_bank_bridge.bat](../../netunim-kupa/bank-bridge/install_bank_bridge.bat).
+1. Bank Bridge **94** via [install_bank_bridge.bat](../../netunim-kupa/bank-bridge/install_bank_bridge.bat).
 2. Document Bridge **48** via [install_document_bridge.bat](../../netunim-orders/document-bridge/install_document_bridge.bat).
 
 Bank Bridge listens on loopback port 8765 and Document Bridge on 8766.
@@ -39,6 +39,21 @@ allowed entries and restart after changing the configuration. Enable the
 browser's local network access for that site when prompted. Legacy reflection
 is a retained Bank compatibility setting and must be switched to the
 allowlist before scoped pairing.
+
+## MAX login verification (December 2026)
+
+Upstream issue [1238](https://github.com/eshaham/israeli-bank-scrapers/issues/1238)
+reports a pre-login verification challenge starting December 7, 2026 with
+israeli-bank-scrapers 6.13.0. A timeout alone is not proof of this challenge.
+Bridge 94 reports `CREDIT_LOGIN_VERIFICATION_REQUIRED` only if the failed
+login page has a visible challenge or the documented challenge route and no
+visible known login controls. Diagnostics retain only the bounded login step
+and state; no page URL, credentials or HTML are exported. Explicit HTTP
+403/429 preserve the existing cooldown policy, and MAX does not retry rejected
+navigation. A headed diagnostic attempt has a 120-second default selector
+wait for manual issuer verification; unattended waits remain 45 seconds.
+The issuer must allow the login to proceed. Do not solve CAPTCHA automatically,
+change credentials because of a timeout alone, or clear retained financial data.
 
 ## Authority
 
