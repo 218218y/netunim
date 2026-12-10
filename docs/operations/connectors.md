@@ -3,7 +3,7 @@
 Install the connectors independently from the verified checkout on each Windows
 computer that needs them. The current source versions and installers are:
 
-1. Bank Bridge **96** via [install_bank_bridge.bat](../../netunim-kupa/bank-bridge/install_bank_bridge.bat).
+1. Bank Bridge **97** via [install_bank_bridge.bat](../../netunim-kupa/bank-bridge/install_bank_bridge.bat).
 2. Document Bridge **48** via [install_document_bridge.bat](../../netunim-orders/document-bridge/install_document_bridge.bat).
 
 Bank Bridge listens on loopback port 8765 and Document Bridge on 8766.
@@ -47,14 +47,16 @@ reports a pre-login verification challenge starting December 7, 2026 with
 israeli-bank-scrapers 6.13.0. A timeout alone is not proof of this challenge.
 The MAX connector uses a caller-owned browser page, following the lifecycle
 proposed in [fork PR 3](https://github.com/michaelbleterman/israeli-bank-scrapers/pull/3).
-The released 6.13.0 dependency remains pinned. MAX alone starts a visible,
-disposable installed Chrome/Edge profile with the official login URL. The
-initial page loads before the connector attaches; it does not navigate a
-second time. The connector uses the existing normal login controls and reads
-monthly data on the same authenticated page. This applies to quick, forecast,
-recovery, and unattended refreshes: a window can appear on the Windows desktop.
-Do not navigate it to another account. A diagnostic refresh also allows time
-for manual verification; automatic refresh stops on a detected challenge.
+The released 6.13.0 dependency remains pinned. MAX starts a disposable
+installed Chrome/Edge profile with the official login URL. The initial page
+loads before the connector attaches; it does not navigate a second time.
+The connector uses the existing normal login controls and reads monthly data
+on the same authenticated page. Since v97, ordinary quick, forecast, recovery
+and unattended refreshes use Chromium's supported headless mode (no visible
+window). Only an explicitly requested interactive refresh starts a visible
+window and allows time for manual verification. Do not navigate it to another
+account. A detected challenge stops noninteractive refresh; there is no
+automatic visible-browser fallback.
 The connector does not solve CAPTCHA, override browser fingerprints, or retry
 rejected navigation. Explicit HTTP 403/429 retain the existing cooldown.
 The local debugging listener is restricted to loopback, verified against the
@@ -65,8 +67,11 @@ Diagnostics retain bounded login state/step and a native-page connector version,
 not URLs, HTML, credentials or browser profile paths. A timeout alone is not
 proof of a challenge. Never clear retained financial data due to login failure.
 The PR has not been merged and the attached-page approach still requires a
-live MAX acceptance test on the installed Windows browser; it does not promise
-that MAX will allow unattended authentication in every case.
+live MAX acceptance test on the installed Windows browser, specifically in
+headless mode; a successful visible login does not establish that MAX will
+allow headless authentication. If the site rejects headless access, retain
+previous data and use the explicit interactive verification or a supported
+financial-data access method.
 
 ## Authority
 

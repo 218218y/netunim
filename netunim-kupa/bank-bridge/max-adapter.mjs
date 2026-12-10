@@ -428,8 +428,7 @@ export class MaxAdapter extends CreditProviderAdapter {
   constructor(options) {
     super(options);
     this.createLoginSession = options.createLoginSession;
-    if (this.createLoginSession) this.browserMode = 'headed';
-    this.connectorVersion = this.createLoginSession ? MAX_PROVIDER_SCHEMA_VERSION.replace('upstream-login-6.13.0','native-page-v1') : options.interactive ? `${MAX_PROVIDER_SCHEMA_VERSION}+visible-page-v1` : MAX_PROVIDER_SCHEMA_VERSION;
+    this.connectorVersion = this.createLoginSession ? MAX_PROVIDER_SCHEMA_VERSION.replace('upstream-login-6.13.0','native-page-v2') : options.interactive ? `${MAX_PROVIDER_SCHEMA_VERSION}+visible-page-v1` : MAX_PROVIDER_SCHEMA_VERSION;
     this.createScraper = options.createScraper;
     this.createVisibleSession = options.createVisibleSession || createMaxVisibleSession;
     this.companyId = options.companyId;
