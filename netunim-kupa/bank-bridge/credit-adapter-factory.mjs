@@ -24,7 +24,9 @@ export function createCreditProviderAdapter({
   allowCamoufoxFallback = true,
   isracardScrapeImpl = null,
   amexScrapeImpl = null,
-  maxLoginSession = createMaxNativeSession,
+  // The native page is retained solely for an operator-requested verification.
+  // Automatic refresh uses the released upstream scraper and never falls back to a visible window.
+  maxLoginSession = interactive ? createMaxNativeSession : undefined,
 } = {}) {
   const common = {
     profile,

@@ -35,7 +35,7 @@ test(
             )
             .replace(
               'createAdapter:createCreditProviderAdapter',
-              "createAdapter:options=>createCreditProviderAdapter({...options,maxLoginSession:()=>options.createScraper({companyId:options.CompanyTypes.max}),now:()=>new Date('2026-10-13T12:00:00Z')})"
+              "createAdapter:options=>createCreditProviderAdapter({...options,now:()=>new Date('2026-10-13T12:00:00Z')})"
             )
         );
       },
@@ -115,6 +115,9 @@ test(
       ['initialize', 'login', 'terminate', 'terminated']
     );
     assert.equal(events[0].companyId, 'max');
+    assert.equal(events[0].showBrowser, false);
+    assert.equal(events[0].navigationRetryCount, 0);
+    assert.ok(events.filter(row=>row.stage==='request').every(row=>row.origin==='https://onlinelcapi.max.co.il'));
     // The login session no longer owns the month scope; the three returned
     // billing months and five authenticated requests above/below verify it.
     assert.equal(events.at(-2).success, true);

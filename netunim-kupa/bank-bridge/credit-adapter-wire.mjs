@@ -2,9 +2,9 @@
 
 export const CREDIT_CONNECTOR_CONTRACT_VERSION = 2;
 
-export const CREDIT_PROVIDER_SCHEMA_VERSION = 'israeli-bank-scrapers-6.13.0';
+export const CREDIT_PROVIDER_SCHEMA_VERSION = 'israeli-bank-scrapers-6.13.2';
 
-export const MAX_PROVIDER_SCHEMA_VERSION = 'max-netunim-v7+provider-empty-contract+promotions-6.13.0+upstream-login-6.13.0';
+export const MAX_PROVIDER_SCHEMA_VERSION = 'max-netunim-v7+provider-empty-contract+promotions-6.13.0+upstream-login-6.13.2';
 
 export const VISA_CAL_PROVIDER_SCHEMA_VERSION =
   'visa-cal-netunim-v10+validated-coverage+pr1202-code41+upstream-6.12.1-balance+pr1184-invalid-password+pr1193-browser-api+authenticated-session-result';
@@ -51,7 +51,10 @@ export const MAX_BASE_API_ACTIONS_URL = 'https://onlinelcapi.max.co.il';
 
 const MAX_BASE_WELCOME_URL = 'https://www.max.co.il';
 
-export const MAX_HOME_PAGE_DATA_URL = `${MAX_BASE_WELCOME_URL}/api/registered/getHomePageData`;
+export const MAX_HOME_PAGE_DATA_URL = `${MAX_BASE_API_ACTIONS_URL}/api/registered/getHomePageData`;
+
+// Explicit interactive verification remains on the original website session.
+export const MAX_VISIBLE_HOME_PAGE_DATA_URL = `${MAX_BASE_WELCOME_URL}/api/registered/getHomePageData`;
 
 export const MAX_CATEGORIES_URL = `${MAX_BASE_API_ACTIONS_URL}/api/contents/getCategories`;
 

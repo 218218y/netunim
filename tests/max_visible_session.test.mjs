@@ -183,7 +183,7 @@ test('actual adapter hands the authenticated page to the unchanged data owner an
 });
 
 
-test('the production factory routes MAX through the caller-owned native page and ordinary login controls',async()=>{
+test('an explicitly injected native MAX session retains the caller-owned page and ordinary controls',async()=>{
   const f=fixture({start:'landing'}), events=[];
   let optionsSeen;
   const adapter=createCreditProviderAdapter({profile:creditProfile('native-max'),CompanyTypes:{max:'max'},browserPath:'chrome.exe',now:()=>new Date('2026-12-09T11:00:00Z'),
@@ -195,7 +195,7 @@ test('the production factory routes MAX through the caller-owned native page and
   assert.ok(events.every(e=>e.browserMode==='headless'));
 });
 
-test('native MAX factory preserves the requested presentation for every sync scope',async()=>{
+test('an explicitly injected native MAX session preserves the requested presentation for every sync scope',async()=>{
   for(const syncMode of ['quick','forecast','recovery']){
     for(const interactive of [false,true]){
       const f=fixture({start:'form'}),events=[];
@@ -229,4 +229,35 @@ test('native automatic login stops at a post-attachment challenge; diagnostic wa
     try {if(interactive)assert.deepEqual(await session.login(credentials),{success:true});else await assert.rejects(session.login(credentials),{code:'CREDIT_LOGIN_VERIFICATION_REQUIRED'});}finally{await session.terminate();}
     assert.equal(item.calls.click,interactive?1:0);assert.equal(item.calls.close,1);
   }
+});
+
+test('production MAX automatic scopes use exactly one upstream headless session and authenticated API reads',async()=>{
+  for(const syncMode of ['quick','forecast','recovery']){
+    const f=fixture({start:'instructions'}),events=[],calls=[];
+    const adapter=createCreditProviderAdapter({profile:creditProfile('upstream-max','max'),CompanyTypes:{max:'max'},browserPath:'chrome.exe',syncMode,now:()=>new Date('2026-12-09T11:00:00Z'),
+      createScraper:options=>{
+        calls.push('create');
+        assert.equal(options.companyId,'max');assert.equal(options.showBrowser,false);
+        assert.equal(options.navigationRetryCount,0);assert.equal(options.executablePath,'chrome.exe');
+        return {page:f.page,initialize:async()=>{calls.push('initialize');},login:async()=>{calls.push('login');f.setState('authenticated');return {success:true};},terminate:async success=>{calls.push(['terminate',success]);await f.browser.close();}};
+      },onDiagnostic:event=>events.push(event)});
+    const result=await adapter.scrape();
+    assert.equal(result.coreComplete,true);assert.equal(result.accounts[0].accountNumber,'0042');
+    assert.deepEqual(calls,['create','initialize','login',['terminate',true]]);
+    assert.equal(f.calls.close,1);assert.equal(f.calls.click,0);assert.equal(f.calls.fill,0);
+    assert.ok(f.calls.reads.length>2);
+    assert.ok(f.calls.reads.every(url=>new URL(url).origin==='https://onlinelcapi.max.co.il'));
+    assert.ok(events.every(event=>event.browserMode==='headless'&&event.connectorVersion.endsWith('upstream-login-6.13.2')));
+  }
+});
+
+test('production MAX automatic failure cannot open the manual verification window or publish data',async()=>{
+  let created=0,terminated=0;
+  const adapter=createCreditProviderAdapter({profile:creditProfile('upstream-max','max'),CompanyTypes:{max:'max'},browserPath:'chrome.exe',
+    createScraper:options=>{
+      created++;assert.equal(options.showBrowser,false);
+      return {initialize:async()=>{},login:async()=>{throw new Error('Max API login request failed (403)');},page:{evaluate:async()=>{assert.fail('unexpected page inspection or data request');}},terminate:async success=>{assert.equal(success,false);terminated++;}};
+    }});
+  await assert.rejects(adapter.scrape(),{code:'CREDIT_AUTOMATION_BLOCKED',httpStatus:403});
+  assert.equal(created,1);assert.equal(terminated,1);
 });

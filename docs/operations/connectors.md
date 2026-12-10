@@ -3,7 +3,7 @@
 Install the connectors independently from the verified checkout on each Windows
 computer that needs them. The current source versions and installers are:
 
-1. Bank Bridge **97** via [install_bank_bridge.bat](../../netunim-kupa/bank-bridge/install_bank_bridge.bat).
+1. Bank Bridge **98** via [install_bank_bridge.bat](../../netunim-kupa/bank-bridge/install_bank_bridge.bat).
 2. Document Bridge **48** via [install_document_bridge.bat](../../netunim-orders/document-bridge/install_document_bridge.bat).
 
 Bank Bridge listens on loopback port 8765 and Document Bridge on 8766.
@@ -43,35 +43,30 @@ allowlist before scoped pairing.
 ## MAX login verification (December 2026)
 
 Upstream issue [1238](https://github.com/eshaham/israeli-bank-scrapers/issues/1238)
-reports a pre-login verification challenge starting December 7, 2026 with
-israeli-bank-scrapers 6.13.0. A timeout alone is not proof of this challenge.
-The MAX connector uses a caller-owned browser page, following the lifecycle
-proposed in [fork PR 3](https://github.com/michaelbleterman/israeli-bank-scrapers/pull/3).
-The released 6.13.0 dependency remains pinned. MAX starts a disposable
-installed Chrome/Edge profile with the official login URL. The initial page
-loads before the connector attaches; it does not navigate a second time.
-The connector uses the existing normal login controls and reads monthly data
-on the same authenticated page. Since v97, ordinary quick, forecast, recovery
-and unattended refreshes use Chromium's supported headless mode (no visible
-window). Only an explicitly requested interactive refresh starts a visible
-window and allows time for manual verification. Do not navigate it to another
-account. A detected challenge stops noninteractive refresh; there is no
-automatic visible-browser fallback.
-The connector does not solve CAPTCHA, override browser fingerprints, or retry
-rejected navigation. Explicit HTTP 403/429 retain the existing cooldown.
-The local debugging listener is restricted to loopback, verified against the
-owned browser process, and uses a fresh profile and port for each attempt.
-Do not run on a machine with untrusted local processes. The connector attempts
-to close its browser and remove its temporary profile after every run.
-Diagnostics retain bounded login state/step and a native-page connector version,
-not URLs, HTML, credentials or browser profile paths. A timeout alone is not
-proof of a challenge. Never clear retained financial data due to login failure.
-The PR has not been merged and the attached-page approach still requires a
-live MAX acceptance test on the installed Windows browser, specifically in
-headless mode; a successful visible login does not establish that MAX will
-allow headless authentication. If the site rejects headless access, retain
-previous data and use the explicit interactive verification or a supported
-financial-data access method.
+reports failures before authentication. The released upstream fix [1241](https://github.com/eshaham/israeli-bank-scrapers/pull/1241)
+is included in [6.13.2](https://github.com/eshaham/israeli-bank-scrapers/releases/tag/v6.13.2).
+Ordinary quick, forecast, recovery and unattended refresh use the upstream
+scraper's normal headless login in an isolated browser, with no automatic
+visible-browser fallback. The adapter retains its own monthly coverage,
+account exclusions, balances, transaction normalization and diagnostic ownership.
+Explicit interactive verification retains the existing visible page owner;
+it is not a fallback for background requests. A visible login does not prove
+that automatic login works. HTTP 403/429 retain the existing cooldown; do not
+retry rejected requests or solve challenges automatically. Never clear retained
+financial data due to login failure. Verify the installed Windows runtime with
+a normal MAX refresh before considering this change live-accepted.
+
+The dependency manifest is pinned exactly. When preparing this release, regenerate
+and commit the Bank Bridge lockfile using npm on a network-enabled workstation:
+
+```text
+cd netunim-kupa/bank-bridge
+npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+```
+
+Inspect the lockfile diff and retain registry-provided integrity. Do not install
+or push a manifest with an outdated lockfile.
 
 ## Authority
 

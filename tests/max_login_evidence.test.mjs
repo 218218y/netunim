@@ -103,3 +103,31 @@ for (const [status, code] of [[403, 'CREDIT_AUTOMATION_BLOCKED'], [429, 'CREDIT_
     assert.deepEqual(f.calls.terminate, [false]);
   });
 }
+
+for (const [message, code, httpStatus] of [
+  ['Max API login request failed (403)', 'CREDIT_AUTOMATION_BLOCKED', 403],
+  ['Max API login request failed (429)', 'CREDIT_PROVIDER_RATE_LIMITED', 429],
+  ['Max API login request failed (503)', 'CREDIT_PROVIDER_HTTP_ERROR', 503],
+  ['Max API login returned a non-JSON response or challenge', 'CREDIT_LOGIN_HTML_RESPONSE', undefined],
+  ['Max API login bootstrap is unavailable or blocked', 'CREDIT_LOGIN_UI_UNAVAILABLE', undefined],
+]) {
+  test(`MAX upstream login failure retains safe classification: ${code}`, async () => {
+    const f = fixture({ error: new Error(message) });
+    await assert.rejects(f.adapter.scrape(), error => error.code === code && error.stage === 'LoginApi' && error.httpStatus === httpStatus);
+    assert.equal(f.calls.login, 1);
+    assert.equal(f.calls.readState, 0);
+    assert.deepEqual(f.calls.terminate, [false]);
+    assert.ok(f.events.filter(event => event.errorClass).every(event => event.httpStatus === httpStatus));
+  });
+}
+
+test('MAX always releases upstream resources when browser initialization fails partway through', async () => {
+  const calls = [];
+  const adapter = new MaxAdapter({ profile: creditProfile('fixture-max', 'max'), companyId: 'max', createScraper: () => ({
+    initialize: async () => { calls.push('initialize'); throw new Error('synthetic initialization failure'); },
+    login: async () => { assert.fail('login after initialization failure'); },
+    terminate: async success => { calls.push(['terminate', success]); },
+  }) });
+  await assert.rejects(adapter.scrape());
+  assert.deepEqual(calls, ['initialize', ['terminate', false]]);
+});

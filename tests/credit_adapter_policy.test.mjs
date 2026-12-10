@@ -121,6 +121,13 @@ test('credit provider methods, normalization, wire constants and fallback policy
   for(const [name,{before,after}] of Object.entries(headlessPolicies)){
     assert.equal(reviewed[name],before,name);reviewed[name]=after;
   }
+  // v98 routes the normal MAX login through the released upstream package,
+  // retains explicit manual verification, and recognizes the new bounded errors.
+  const upstreamPolicies=JSON.parse(fs.readFileSync(new URL('./fixtures/max-upstream-login-policies.json',import.meta.url),'utf8'));
+  assert.deepEqual(Object.keys(upstreamPolicies).sort(),['CREDIT_PROVIDER_SCHEMA_VERSION','MAX_PROVIDER_SCHEMA_VERSION','MAX_HOME_PAGE_DATA_URL','MAX_VISIBLE_HOME_PAGE_DATA_URL','maxLoginFailure','scrapeMaxDirect','MaxAdapter','createCreditProviderAdapter'].sort());
+  for(const [name,{before,after}] of Object.entries(upstreamPolicies)){
+    assert.equal(reviewed[name]??null,before,name);reviewed[name]=after;
+  }
   assert.deepEqual(creditAdapterPolicyHashes(sources()).policies,reviewed);
   assert.equal(Object.keys(fixture.policies).length, 118);
 });

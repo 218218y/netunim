@@ -1,0 +1,34 @@
+{
+  "CREDIT_PROVIDER_SCHEMA_VERSION": {
+    "before": "5077539cd19e9595005d62810874e8ec0ef3e2d7c0ac395c3fe7498910b20c18",
+    "after": "f26983588a5c840d3fdddd676de1fdef10aa75e8ded0e76583ddb00b9c7e7f49"
+  },
+  "MAX_PROVIDER_SCHEMA_VERSION": {
+    "before": "41dff93fa5f9928fd7c004b650ee6cd5f421f3ce37f520034fea3bf68dd1507e",
+    "after": "ff24fc30cfe31e2dfae602f1f25565c4faed5faeb5db67e89b46a2888d25d7f6"
+  },
+  "MAX_HOME_PAGE_DATA_URL": {
+    "before": "e5a787f45823aeee5bf42b09033f679b77bf25ae7a6b8f8a459077da11b6377d",
+    "after": "2d4cc316aa07b9fe29985d19d993974c268b0d0d76443f7a6bbf8a5717dda3b9"
+  },
+  "maxLoginFailure": {
+    "before": "49d7a947ee8f6fb1cc4bdf4af54b050d2074b40449ad2cce3253b62026e46380",
+    "after": "5f42f0ef26e62e9a510b51c802bb153830b714063a6900896acdd163180cc9bc"
+  },
+  "scrapeMaxDirect": {
+    "before": "59a29a86a72e9423cf3456621998da16706ed0500325a8b5481b09c58c67f09b",
+    "after": "6fc44a894e6d39393fbca83fd5dd79c30c213925b73dc811716ef711ab4c3570"
+  },
+  "MaxAdapter": {
+    "before": "12f794fe48320214782f6d6222d3890c3a44d5ea2821c3f97fa969b6fc5b9ff7",
+    "after": "d12b739ce1eae51e2014b1ffc356c0b5cedf3b03c7df6245049ac599e94adf91"
+  },
+  "createCreditProviderAdapter": {
+    "before": "cb8c041eb5ff703f06e576be215b762996e86bd96d048160fc8c9a22f786de8b",
+    "after": "4f23f861b01e6ac6707e1882a4d7c7f1b916605d14dcd18223fb548318480193"
+  },
+  "MAX_VISIBLE_HOME_PAGE_DATA_URL": {
+    "before": null,
+    "after": "506de071caf34822487d1bf929edd67f63069ab0b9ad39673fbb00b1d51dc328"
+  }
+}

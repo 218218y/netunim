@@ -4,6 +4,7 @@ import {
   MAX_BASE_API_ACTIONS_URL,
   MAX_CATEGORIES_URL,
   MAX_HOME_PAGE_DATA_URL,
+  MAX_VISIBLE_HOME_PAGE_DATA_URL,
   MAX_PROVIDER_SCHEMA_VERSION,
 } from './credit-adapter-wire.mjs';
 import { genericMonthlyAccount } from './credit-monthly-projection.mjs';
@@ -157,6 +158,20 @@ async function maxLoginFailure(error, adapter, page) {
     const code = status === 403 ? 'CREDIT_AUTOMATION_BLOCKED' : status === 429 ? 'CREDIT_PROVIDER_RATE_LIMITED' : 'CREDIT_PROVIDER_HTTP_ERROR';
     return safeError('MAX דחתה את פתיחת עמוד ההתחברות.', code, { stage: 'LoginPage', httpStatus: status, loginStep: 'navigation' });
   }
+  // The released upstream API login throws these exact, bounded errors. Preserve
+  // explicit issuer rejections and do not retry or misclassify them as bad passwords.
+  if (!String(raw?.code || '').startsWith('CREDIT_')) {
+    const message = String(raw?.message || '');
+    const apiStatus = Number(/Max API login request failed \((\d{3})\)$/.exec(message)?.[1]);
+    if (apiStatus >= 400 && apiStatus <= 599) {
+      const code = apiStatus === 403 ? 'CREDIT_AUTOMATION_BLOCKED' : apiStatus === 429 ? 'CREDIT_PROVIDER_RATE_LIMITED' : 'CREDIT_PROVIDER_HTTP_ERROR';
+      return safeError('MAX דחתה בקשת התחברות.', code, { stage: 'LoginApi', httpStatus: apiStatus });
+    }
+    if (message.endsWith('Max API login returned a non-JSON response or challenge'))
+      return safeError('MAX החזירה תשובת התחברות שאינה JSON תקין.', 'CREDIT_LOGIN_HTML_RESPONSE', { stage: 'LoginApi' });
+    if (message.endsWith('Max API login bootstrap is unavailable or blocked'))
+      return safeError('MAX לא החזירה את נתוני האתחול הדרושים להתחברות.', 'CREDIT_LOGIN_UI_UNAVAILABLE', { stage: 'LoginApi' });
+  }
   // The visible session already emits safe, explicit codes and bounded evidence.
   if ((adapter.interactive || adapter.createLoginSession) && String(raw?.code || '').startsWith('CREDIT_')) return creditLoginThrownScrapeFailure(error, adapter.profile);
   const failure = creditLoginThrownScrapeFailure(error, adapter.profile);
@@ -207,11 +222,9 @@ async function scrapeMaxDirect(adapter) {
     }),
     started = Date.now();
   const dataDiagnostics=[];
-  let initialized = false,
-    success = false;
+  let success = false;
   try {
     await scraper.initialize();
-    initialized = true;
     adapter.event({ stage: 'BrowserInit' });
     const loginStarted = Date.now();
     let loginResult;
@@ -260,7 +273,7 @@ async function scrapeMaxDirect(adapter) {
     }
     const homeData = await maxGetJsonWithinPage(
         page,
-        MAX_HOME_PAGE_DATA_URL,
+        adapter.createLoginSession || adapter.interactive ? MAX_VISIBLE_HOME_PAGE_DATA_URL : MAX_HOME_PAGE_DATA_URL,
         'MaxHomeCards',
         adapter.now().getTime()
       ),
@@ -414,12 +427,12 @@ async function scrapeMaxDirect(adapter) {
     });
     throw failure;
   } finally {
-    if (initialized)
-      try {
-        await scraper.terminate(success);
-      } catch {
-        adapter.event({stage:'BrowserCleanup',errorClass:'CREDIT_CONNECTOR_COMPATIBILITY_ERROR'});
-      }
+    // Upstream registers browser cleanup before initialization fully completes.
+    try {
+      await scraper.terminate(success);
+    } catch {
+      adapter.event({stage:'BrowserCleanup',errorClass:'CREDIT_CONNECTOR_COMPATIBILITY_ERROR'});
+    }
   }
 }
 
@@ -428,7 +441,7 @@ export class MaxAdapter extends CreditProviderAdapter {
   constructor(options) {
     super(options);
     this.createLoginSession = options.createLoginSession;
-    this.connectorVersion = this.createLoginSession ? MAX_PROVIDER_SCHEMA_VERSION.replace('upstream-login-6.13.0','native-page-v2') : options.interactive ? `${MAX_PROVIDER_SCHEMA_VERSION}+visible-page-v1` : MAX_PROVIDER_SCHEMA_VERSION;
+    this.connectorVersion = this.createLoginSession ? MAX_PROVIDER_SCHEMA_VERSION.replace('upstream-login-6.13.2','native-page-v2') : options.interactive ? `${MAX_PROVIDER_SCHEMA_VERSION}+visible-page-v1` : MAX_PROVIDER_SCHEMA_VERSION;
     this.createScraper = options.createScraper;
     this.createVisibleSession = options.createVisibleSession || createMaxVisibleSession;
     this.companyId = options.companyId;

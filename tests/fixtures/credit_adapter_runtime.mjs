@@ -11,7 +11,7 @@ async function fetchFixture(value) {
   const url = new URL(value);
   if (!['https://www.max.co.il', 'https://onlinelcapi.max.co.il'].includes(url.origin))
     throw new Error('unexpected synthetic issuer origin');
-  await trace({ stage: 'request', path: url.pathname });
+  await trace({ stage: 'request', path: url.pathname, origin: url.origin });
   let data;
   if (url.pathname === '/api/contents/getCategories') data = { result: [] };
   else if (url.pathname === '/api/registered/getHomePageData')
@@ -58,6 +58,7 @@ export function createScraper(options) {
       trace({
         stage: 'initialize',
         companyId: options.companyId,
+        showBrowser: options.showBrowser,
         futureMonths: options.futureMonthsToScrape,
         navigationRetryCount: options.navigationRetryCount,
       }),
