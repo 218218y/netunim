@@ -12,9 +12,9 @@ const require=createRequire(new URL('../netunim-kupa/bank-bridge/package.json',i
 const camoufoxRequire=createRequire(require.resolve('camoufox-js'));
 const globModule=await import(pathToFileURL(camoufoxRequire.resolve('glob')).href);
 const globPackage=JSON.parse(await fs.readFile(camoufoxRequire.resolve('glob/package.json'),'utf8'));
-assert.equal(globPackage.version,'14.0.2');
+assert.equal(globPackage.version,'14.0.6');
 const globRequire=createRequire(camoufoxRequire.resolve('glob'));
-assert.equal(JSON.parse(await fs.readFile(globRequire.resolve('minimatch/package.json'),'utf8')).version,'11.0.5');
+assert.equal(JSON.parse(await fs.readFile(globRequire.resolve('minimatch/package.json'),'utf8')).version,'11.0.12');
 const camoufox=await import(pathToFileURL(require.resolve('camoufox-js')).href);
 assert.equal(typeof camoufox.Camoufox,'function');assert.equal(typeof camoufox.launchOptions,'function');
 const root=await fs.mkdtemp(path.join(os.tmpdir(),'netunim-glob-compatibility-'));
