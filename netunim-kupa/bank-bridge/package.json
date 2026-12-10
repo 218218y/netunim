@@ -13,7 +13,7 @@
     "israeli-bank-scrapers": "6.13.2",
     "puppeteer": "25.18.1",
     "puppeteer-modern": "npm:puppeteer@25.16.0",
-    "camoufox-js": "0.13.0",
+    "camoufox-js": "0.14.0",
     "playwright-core": "1.62.1",
     "fingerprint-generator": "2.1.90"
   },
