@@ -1,3 +1,4 @@
+const regressionDiagnostic=JSON.parse(readFileSync(new URL('./fixtures/credit-regression-diagnostic-reviewed-changes.json',import.meta.url),'utf8'));
 const maxEmptyRuntime=JSON.parse(readFileSync(new URL('./fixtures/max-empty-runtime-reviewed-changes.json',import.meta.url),'utf8'));
 const maxForecastRuntime=JSON.parse(readFileSync(new URL('./fixtures/max-forecast-runtime-reviewed-changes.json',import.meta.url),'utf8'));
 const maxResponseRuntime=JSON.parse(readFileSync(new URL('./fixtures/max-response-runtime-reviewed-changes.json',import.meta.url),'utf8'));
@@ -11,6 +12,7 @@ const review=JSON.parse(readFileSync(new URL('./fixtures/credit-followup-reviewe
 const identity=JSON.parse(readFileSync(new URL('./fixtures/credit-identity-reviewed-changes.json',import.meta.url),'utf8'));
 export function restoreCreditFollowupChanges(source,file){
   source=source.replaceAll('\r\n','\n');
+  for(const change of regressionDiagnostic[file]||[])source=source.replace(change.after,change.before);
   for(const change of maxEmptyRuntime[file]||[])source=source.replace(change.after,change.before);
   for(const change of maxForecastRuntime[file]||[])source=source.replace(change.after,change.before);
   for(const change of maxResponseRuntime[file]||[])source=source.replace(change.after,change.before);

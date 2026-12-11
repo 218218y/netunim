@@ -1,0 +1,30 @@
+{
+  "netunim-kupa/site/assets/js/domains/credit/sync-feed.js": [
+    {
+      "before": "import {reconcileUnassignedCredit,mergeCreditMonthSnapshot,CREDIT_HISTORICAL_MONTH_REGRESSION} from '../../shared/credit-month-integrity.js';",
+      "after": "import {describeCreditMonthRegression,reconcileUnassignedCredit,mergeCreditMonthSnapshot,CREDIT_HISTORICAL_MONTH_REGRESSION} from '../../shared/credit-month-integrity.js';"
+    },
+    {
+      "before": "      blocked=true;integrityBlocked=true;\n      errors.push({profileId:id,provider:profile.provider,label:profile.label,\n        code:CREDIT_HISTORICAL_MONTH_REGRESSION",
+      "after": "      blocked=true;integrityBlocked=true;\n      const incoming=successes.find(row=>row.profileId===id&&row.coreComplete!==false)?.accounts.find(row=>row.accountNumber===account.accountNumber);\n      const comparison=describeCreditMonthRegression(slice,incoming);\n      const previousIssue=base.errors.find(row=>row.profileId===id&&row.accountSuffix===account.accountNumber.slice(-4)&&row.month===slice.month&&row.code===CREDIT_HISTORICAL_MONTH_REGRESSION);\n      errors.push({profileId:id,provider:profile.provider,label:profile.label,\n        code:CREDIT_HISTORICAL_MONTH_REGRESSION"
+    },
+    {
+      "before": "        correlationId:payload.correlationId||'',\n        message:'עדכון חודש האשראי הושהה: חסרות עסקאות או שלא הוכחה זהות ראיות הרכישה והחיוב. הנתונים הקודמים נשמרו. יש להשוות את החודש לפירוט המנפיק; תיקון מקור נעשה דרך ״גרסאות וגיבוי אשראי״ ושחזור מאושר.'",
+      "after": "        correlationId:comparison?payload.correlationId||'':previousIssue?.correlationId||payload.correlationId||'',\n        message:comparison||previousIssue?.message||'עדכון חודש האשראי הושהה: חסרות עסקאות או שלא הוכחה זהות ראיות הרכישה והחיוב. הנתונים הקודמים נשמרו. יש להשוות את החודש לפירוט המנפיק; תיקון מקור נעשה דרך ״גרסאות וגיבוי אשראי״ ושחזור מאושר.'"
+    }
+  ],
+  "netunim-orders/site/assets/js/domains/finance/credit-feed.js": [
+    {
+      "before": "import {reconcileUnassignedCredit,mergeCreditMonthSnapshot,CREDIT_HISTORICAL_MONTH_REGRESSION} from '../../shared/credit-month-integrity.js';",
+      "after": "import {describeCreditMonthRegression,reconcileUnassignedCredit,mergeCreditMonthSnapshot,CREDIT_HISTORICAL_MONTH_REGRESSION} from '../../shared/credit-month-integrity.js';"
+    },
+    {
+      "before": "      blocked=true;integrityBlocked=true;\n      errors.push({profileId:id,provider:profile.provider,label:profile.label,\n        code:CREDIT_HISTORICAL_MONTH_REGRESSION",
+      "after": "      blocked=true;integrityBlocked=true;\n      const incoming=successes.find(row=>row.profileId===id&&row.coreComplete!==false)?.accounts.find(row=>row.accountNumber===account.accountNumber);\n      const comparison=describeCreditMonthRegression(slice,incoming);\n      const previousIssue=base.errors.find(row=>row.profileId===id&&row.accountSuffix===account.accountNumber.slice(-4)&&row.month===slice.month&&row.code===CREDIT_HISTORICAL_MONTH_REGRESSION);\n      errors.push({profileId:id,provider:profile.provider,label:profile.label,\n        code:CREDIT_HISTORICAL_MONTH_REGRESSION"
+    },
+    {
+      "before": "        correlationId:payload.correlationId||'',\n        message:'עדכון חודש האשראי הושהה: חסרות עסקאות או שלא הוכחה זהות ראיות הרכישה והחיוב. הנתונים הקודמים נשמרו. יש להשוות את החודש לפירוט המנפיק; תיקון מקור נעשה דרך ״גרסאות וגיבוי אשראי״ ושחזור מאושר.'",
+      "after": "        correlationId:comparison?payload.correlationId||'':previousIssue?.correlationId||payload.correlationId||'',\n        message:comparison||previousIssue?.message||'עדכון חודש האשראי הושהה: חסרות עסקאות או שלא הוכחה זהות ראיות הרכישה והחיוב. הנתונים הקודמים נשמרו. יש להשוות את החודש לפירוט המנפיק; תיקון מקור נעשה דרך ״גרסאות וגיבוי אשראי״ ושחזור מאושר.'"
+    }
+  ]
+}

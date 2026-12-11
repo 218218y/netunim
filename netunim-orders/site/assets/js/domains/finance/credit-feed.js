@@ -1,5 +1,5 @@
 import {creditObservationKey} from '../../shared/credit-transaction-identity.js';
-import {reconcileUnassignedCredit,mergeCreditMonthSnapshot,CREDIT_HISTORICAL_MONTH_REGRESSION} from '../../shared/credit-month-integrity.js';
+import {describeCreditMonthRegression,reconcileUnassignedCredit,mergeCreditMonthSnapshot,CREDIT_HISTORICAL_MONTH_REGRESSION} from '../../shared/credit-month-integrity.js';
 import {creditRetryAfterAt} from '../../shared/credit-cooldown-policy.js';
 import {checkTodayISO} from '../../core/dates.js';
 import {creditAccountKnownFutureCommitmentData,creditAccountUpcomingChargeData,creditPendingAuthorizationTotalData} from '../../shared/credit-billing-cycles.js';
@@ -289,12 +289,15 @@ export function mergeCreditSyncResult(current,payload={}){
       for(const slice of account.months){
       if(slice.lastErrorCode!==CREDIT_HISTORICAL_MONTH_REGRESSION)continue;
       blocked=true;integrityBlocked=true;
+      const incoming=successes.find(row=>row.profileId===id&&row.coreComplete!==false)?.accounts.find(row=>row.accountNumber===account.accountNumber);
+      const comparison=describeCreditMonthRegression(slice,incoming);
+      const previousIssue=base.errors.find(row=>row.profileId===id&&row.accountSuffix===account.accountNumber.slice(-4)&&row.month===slice.month&&row.code===CREDIT_HISTORICAL_MONTH_REGRESSION);
       errors.push({profileId:id,provider:profile.provider,label:profile.label,
         code:CREDIT_HISTORICAL_MONTH_REGRESSION,stage:'HistoricalMonthIntegrity',
         component:'core_transactions',severity:'error',month:slice.month,tier:'core',
         accountSuffix:account.accountNumber.slice(-4),at:slice.lastErrorAt,
-        correlationId:payload.correlationId||'',
-        message:'עדכון חודש האשראי הושהה: חסרות עסקאות או שלא הוכחה זהות ראיות הרכישה והחיוב. הנתונים הקודמים נשמרו. יש להשוות את החודש לפירוט המנפיק; תיקון מקור נעשה דרך ״גרסאות וגיבוי אשראי״ ושחזור מאושר.'});
+        correlationId:comparison?payload.correlationId||'':previousIssue?.correlationId||payload.correlationId||'',
+        message:comparison||previousIssue?.message||'עדכון חודש האשראי הושהה: חסרות עסקאות או שלא הוכחה זהות ראיות הרכישה והחיוב. הנתונים הקודמים נשמרו. יש להשוות את החודש לפירוט המנפיק; תיקון מקור נעשה דרך ״גרסאות וגיבוי אשראי״ ושחזור מאושר.'});
     }
     }
     if(blocked)byId.set(id,normalizeCreditProfile({...profile,coreComplete:false,
