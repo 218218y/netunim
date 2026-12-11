@@ -773,6 +773,35 @@ class GithubGateContracts(unittest.TestCase):
 
 
 class SecurityReportContracts(unittest.TestCase):
+    def test_browser_host_state_review_matches_current_source_and_exact_rule(self):
+        from security_codeql_gate import reviewed_constraint
+        entries = json.loads((ROOT / '.github/codeql-reviewed-constraints.json').read_text(encoding='utf-8'))
+        rule = 'py/clear-text-storage-sensitive-data'
+        path = 'tests/browser_harness.py'
+        matching = [entry for entry in entries if entry['rule'] == rule and entry['path'] == path]
+        self.assertEqual(len(matching), 1)
+        self.assertTrue(reviewed_constraint(rule, path, ROOT, matching),
+                        'Browser harness changed: re-review host-state storage before updating its exact digest')
+        self.assertFalse(reviewed_constraint('py/hardcoded-credentials', path, ROOT, matching))
+        self.assertFalse(reviewed_constraint(rule, 'tests/ci_contracts.py', ROOT, matching))
+
+    def test_windows_host_state_reader_projects_only_two_cache_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'Local State'
+            expected = {'os_password_blank': False, 'os_password_last_changed': '13409412646932424'}
+            source.write_text(json.dumps({
+                'password_manager': {**expected, 'unrelated': 'synthetic-marker'},
+                'profile': {'unrelated': 'synthetic-marker'},
+            }), encoding='utf-8')
+            self.assertEqual(browser_harness._password_check_state(source), expected)
+            for invalid in (None, '', 'not-a-timestamp', '0', True):
+                with self.subTest(invalid=invalid):
+                    source.write_text(json.dumps({'password_manager': {
+                        **expected, 'os_password_last_changed': invalid,
+                    }}), encoding='utf-8')
+                    with self.assertRaisesRegex(RuntimeError, 'Invalid Chromium Windows password-check cache'):
+                        browser_harness._password_check_state(source)
+
     def test_reviewed_codeql_constraint_does_not_exempt_changed_source_or_another_rule(self):
         import hashlib
         from security_codeql_gate import reviewed_constraint
