@@ -315,6 +315,10 @@
     {
       "version": "20261125120000",
       "name": "morning_final_acceptance"
+    },
+    {
+      "version": "20261211030000",
+      "name": "credit_purchase_time_enrichment"
     }
   ]
 }

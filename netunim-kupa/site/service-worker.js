@@ -1,6 +1,6 @@
 'use strict';
 const CACHE_PREFIX='kupa-app-shell-';
-const CACHE='kupa-app-shell-esm-d1a273b59227';
+const CACHE='kupa-app-shell-esm-dff0df03f38a';
 const SHELL=[
   './',
   './index.html',

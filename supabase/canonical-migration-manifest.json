@@ -393,5 +393,10 @@
     "version": "20261125120000",
     "name": "morning_final_acceptance",
     "sha256": "e5954bb6170105f2a87a726de66aef07e761336e069c8bc860a60df90fc8c98e"
+  },
+  {
+    "version": "20261211030000",
+    "name": "credit_purchase_time_enrichment",
+    "sha256": "5463a57a989fac6c2e47c1e31491436dd76b8f46804ea408de560bd6e71fd289"
   }
 ]

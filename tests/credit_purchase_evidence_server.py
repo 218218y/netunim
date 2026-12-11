@@ -58,3 +58,29 @@ with IsolatedPostgres(schema_files=files) as db:
         else:raise AssertionError('enrichment replaced purchase source')
     assert save('missing',state([{**missing,'chargedAmount':-365,'chargeAmountStatus':'reported'}],months[0]),1,'enriched')['revision']==2
     print('PASS',checked,'closed/current/future and unassigned scenarios; source-preserving replay, annotation, Bank-only write, reviewed restore and guarded enrichment')
+
+    if not args.pre_fix:
+        # The new private matcher accepts only monotonic clock enrichment.
+        # Direct writes must not erase a known clock: the client retains it.
+        # Exercise the actual fenced save RPC, not an isolated mock predicate.
+        for i,month in enumerate(months):
+            unknown={**a,'id':'installment-2','type':'installments','installments':{'number':2,'total':3},'transactionTime':'','originalAmount':-60,'chargedAmount':-20}
+            known={**unknown,'transactionTime':'21:13'}
+            name=f'clock-{i}'
+            assert save(name,state([unknown],month),0,'seed')['revision']==1
+            for j,rows in enumerate([[{**known,'id':''}],[{**known,'chargedAmount':-21}],[{**known,'description':'Other merchant'}],[{**known,'transactionTime':'25:00'}],[{**known,'installments':{'number':3,'total':3}}],[known,{**known,'transactionTime':'22:13'}],[]]):
+                try:save(name,state(rows,month),1,f'bad-clock-{j}')
+                except RuntimeError as error:assert 'credit_history_regression' in str(error),error
+                else:raise AssertionError('invalid or ambiguous clock enrichment accepted')
+            assert save(name,state([known],month),1,'enrich-clock')['revision']==2
+            for j,change in enumerate([{'transactionTime':''},{'transactionTime':'22:13'}]):
+                try:save(name,state([{**known,**change}],month),2,f'known-clock-{j}')
+                except RuntimeError as error:assert 'credit_history_regression' in str(error),error
+                else:raise AssertionError('known clock lost or replaced')
+            assert save(name,state([known],month),2,'replay-clock')['revision']==3
+            name=f'clock-money-{i}'
+            unknown_money={**unknown,'chargedAmount':None,'chargeAmountStatus':'missing'}
+            known_money={**known,'chargeAmountStatus':'reported'}
+            assert save(name,state([unknown_money],month),0,'seed')['revision']==1
+            assert save(name,state([known_money],month),1,'enrich-both')['revision']==2
+        print('PASS clock enrichment in closed/current/future months; ambiguous, financial and known-clock replacements blocked')

@@ -1,4 +1,4 @@
-import {creditSourceTransfer,creditPlacementOverlap,creditAmountEnrichment,creditHistoryKey as financialKey} from './credit-transaction-identity.js';
+import {creditSourceTransfer,creditPlacementOverlap,creditAmountEnrichment,sameCreditSource,creditObservationKey,creditHistoryKey as financialKey} from './credit-transaction-identity.js';
 // @ts-check
 /** Normalized retained records, after the current-response evidence boundary.
  * @typedef {Record<string,unknown> & {installments?:{number?:unknown,total?:unknown}|null}} Transaction
@@ -18,6 +18,28 @@ function billingObservationDay(at){
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+/** A missing clock is not conflicting purchase evidence. Only a stable issuer
+ * identifier and otherwise identical financial/purchase/placement evidence may
+ * fill it. Preserve a previously reported clock on a later omission; do not
+ * substitute a different known clock. Unknown money may be enriched under its
+ * existing, equally strict contract. Return the exact row to publish, or null.
+ * @param {Transaction} old @param {Transaction} next @returns {Transaction|null} */
+function monthEvidenceEnrichment(old,next){
+  if(creditAmountEnrichment(old,next))return next;
+  const id=String(old.id||old.identifier||'');
+  if(!id||id!==String(next.id||next.identifier||'')||old.status!=='completed'||next.status!=='completed')return null;
+  const oldTime=old.transactionTime,newTime=next.transactionTime;
+  /** @param {unknown} time */
+  const missing=time=>time==null||time==='';
+  /** @param {unknown} time */
+  const known=time=>typeof time==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
+  if(!(missing(oldTime)&&known(newTime)||known(oldTime)&&missing(newTime)))return null;
+  const comparable={...next,transactionTime:oldTime};
+  if(!sameCreditSource(old,comparable)||!old.description||old.description==='עסקת אשראי')return null;
+  if(financialKey(old)!==financialKey(comparable)&&!creditAmountEnrichment(old,comparable))return null;
+  return missing(newTime)?comparable:next;
+}
+
 /** Match the same protected occurrences for both the decision and its diagnostic.
  * @param {Month} prior @param {Month} next @param {string} at */
 function retainedMonthEvidence(prior,next,at){
@@ -30,14 +52,20 @@ function retainedMonthEvidence(prior,next,at){
     const index=next.transactions.findIndex((tx,index)=>!consumed.has(index)&&financialKey(old)===financialKey(tx));
     if(index>=0)consumed.add(index);else remaining.push(old);
   }
-  const unmatched=[];
+  const unmatched=[],transactions=[...next.transactions];
   for(const old of remaining){
-    const matches=next.transactions.map((tx,index)=>({tx,index})).filter(({tx,index})=>!consumed.has(index)&&creditAmountEnrichment(old,tx));
+    const matches=next.transactions.map((tx,index)=>({tx,index})).filter(({tx,index})=>!consumed.has(index)&&monthEvidenceEnrichment(old,tx));
     const match=matches.length===1?matches[0]:null;
-    if(!match||remaining.filter(row=>creditAmountEnrichment(row,match.tx)).length!==1)unmatched.push(old);
-    else consumed.add(match.index);
+    if(!match||remaining.filter(row=>monthEvidenceEnrichment(row,match.tx)).length!==1)unmatched.push(old);
+    else {
+      const enriched=monthEvidenceEnrichment(old,match.tx);
+      // Restoring a clock must not create a pagination mirror that the account
+      // normalizer would deduplicate, losing a previously protected occurrence.
+      if(!enriched||enriched!==match.tx&&transactions.some((tx,index)=>index!==match.index&&creditObservationKey(tx)===creditObservationKey(enriched)))unmatched.push(old);
+      else {consumed.add(match.index);transactions[match.index]=enriched;}
+    }
   }
-  return {protectedCount:protectedRows.length,unmatched,consumed};
+  return {protectedCount:protectedRows.length,unmatched,consumed,transactions};
 }
 
 /** Calendar history is protected conservatively: the protocol has no issuer
@@ -52,8 +80,10 @@ export function mergeCreditMonthSnapshot(prior,next,reference=null){
     :{...next,status:'missing'};
   if(prior?.transactions.length){
     const at=[reference,prior.fetchedAt,next.fetchedAt].filter(Boolean).sort().at(-1)||new Date().toISOString();
-    if(retainedMonthEvidence(prior,next,at).unmatched.length)
+    const evidence=retainedMonthEvidence(prior,next,at);
+    if(evidence.unmatched.length)
       return {...prior,status:'stale',fetchStatus:'schema_error',lastErrorCode:CREDIT_HISTORICAL_MONTH_REGRESSION,lastErrorAt:at};
+    return {...next,transactions:evidence.transactions,status:'fresh'};
   }
   return {...next,status:'fresh'};
 }

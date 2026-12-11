@@ -213,7 +213,9 @@ for (const [name, merge] of [['Kupa', kupaMerge], ['Orders', ordersMerge]]) {
 test('disabling the actual shared history guard recreates silent loss in both real merge implementations', async()=>{
   const file=new URL('../shared/credit-month-integrity.js',import.meta.url);
   const source=readFileSync(file,'utf8');
-  const changed=source.replace('if(retainedMonthEvidence(prior,next,at).unmatched.length)','if(false)')
+  const guard='if(evidence.unmatched.length)';
+  assert.equal(source.split(guard).length,2,'mutation must target the actual history decision exactly once');
+  const changed=source.replace(guard,'if(false)')
     .replace(/(['"])(\.\.?\/[^'"]+)\1/g,(_,q,relative)=>JSON.stringify(new URL(relative,file).href));
   assert.notEqual(source,changed);
   const mutated='data:text/javascript;base64,'+Buffer.from(changed).toString('base64');
