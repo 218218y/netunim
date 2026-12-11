@@ -72,15 +72,24 @@ with IsolatedPostgres(schema_files=files) as db:
                 try:save(name,state(rows,month),1,f'bad-clock-{j}')
                 except RuntimeError as error:assert 'credit_history_regression' in str(error),error
                 else:raise AssertionError('invalid or ambiguous clock enrichment accepted')
-            assert save(name,state([known],month),1,'enrich-clock')['revision']==2
+            enriched_state=state([known],month)
+            enriched=save(name,enriched_state,1,'enrich-clock')
+            assert enriched['revision']==2 and enriched['operation_revision']==2, enriched
+            assert enriched['operation_replayed'] is False and enriched['state']==enriched_state, enriched
             for j,change in enumerate([{'transactionTime':''},{'transactionTime':'22:13'}]):
                 try:save(name,state([{**known,**change}],month),2,f'known-clock-{j}')
                 except RuntimeError as error:assert 'credit_history_regression' in str(error),error
                 else:raise AssertionError('known clock lost or replaced')
-            assert save(name,state([known],month),2,'replay-clock')['revision']==3
+            # An identical state is an acknowledged no-op, not a new revision.
+            # Also prove that both operation IDs have durable replay receipts.
+            no_op=save(name,enriched_state,2,'repeat-clock')
+            assert no_op=={**enriched,'operation_replayed':False}, no_op
+            for operation,expected_revision in [('enrich-clock',1),('repeat-clock',2)]:
+                replay=save(name,enriched_state,expected_revision,operation)
+                assert replay=={**enriched,'operation_replayed':True}, replay
             name=f'clock-money-{i}'
             unknown_money={**unknown,'chargedAmount':None,'chargeAmountStatus':'missing'}
             known_money={**known,'chargeAmountStatus':'reported'}
             assert save(name,state([unknown_money],month),0,'seed')['revision']==1
             assert save(name,state([known_money],month),1,'enrich-both')['revision']==2
-        print('PASS clock enrichment in closed/current/future months; ambiguous, financial and known-clock replacements blocked')
+        print('PASS clock enrichment in closed/current/future months; ambiguous, financial and known-clock replacements blocked; no-op revision and durable replay receipts preserved')

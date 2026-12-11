@@ -34,6 +34,10 @@ except ImportError as exc:  # pragma: no cover - handled by run_all.py first
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST_STATE_ROOT = ROOT / ".work" / "browser-host-state"
+# Functional readiness includes asynchronous IndexedDB recovery after a crash.
+# It must not inherit the short socket timeout for ordinary CDP commands.
+# Startup performance is separately asserted against startup-budgets.json.
+APPLICATION_BOOT_TIMEOUT = 30.0
 
 
 def _is_windows() -> bool:
@@ -494,7 +498,7 @@ class BrowserSession:
                 self._navigate()
                 # HTML completion does not imply completion of asynchronous recovery.
                 if self.instrument:
-                    self.evaluate("appReady.then(()=>true)")
+                    self.wait_for_app_boot()
             return self
         except BaseException as error:
             self.__exit__(type(error), error, error.__traceback__)
@@ -757,7 +761,7 @@ class BrowserSession:
         if navigate:
             self._navigate(timeout=30 if crash else None)
             if self.instrument:
-                self.evaluate('appReady.then(()=>true)')
+                self.wait_for_app_boot()
         return {'previous_pid': previous_pid, 'new_pid': self.proc.pid, 'hard_process_failure': crash}
 
     @contextlib.contextmanager
@@ -775,17 +779,46 @@ class BrowserSession:
             if setup_script:
                 self.call('Page.addScriptToEvaluateOnNewDocument', {'source': setup_script})
             self._navigate()
-            self.evaluate("import('./assets/js/main.js').then(m=>m.appReady).then(()=>true)")
+            self.wait_for_app_boot(via_module=True)
             yield self
         finally:
             self.ws.close()
             self.ws, self.seq, self.events = original
             self.call('Target.closeTarget', {'targetId':target})
 
+    def wait_for_app_boot(self, *, via_module=False):
+        """Wait once for the real application boot promise, not just HTML load.
+
+        Some fixtures intentionally boot into a blocked state, so resolution (not
+        the application's boolean result) is the readiness contract here. Each
+        scenario still verifies its own expected recovered state and permissions.
+        """
+        expression = ("import('./assets/js/main.js').then(m=>m.appReady).then(()=>true)"
+                      if via_module or not self.instrument else "appReady.then(()=>true)")
+        started = time.monotonic()
+        try:
+            if self.evaluate(expression, timeout=APPLICATION_BOOT_TIMEOUT) is not True:
+                raise RuntimeError('application boot completion was not acknowledged')
+        except websocket.WebSocketTimeoutException as error:
+            # Read existing milestones without importing modules or touching IDB.
+            # Never retry boot, reload the page, or replace the owned profile.
+            evidence = None
+            with contextlib.suppress(Exception):
+                evidence = self.call('Runtime.evaluate', {
+                    'expression': "({ready:document.readyState,marks:performance.getEntriesByType('mark').filter(m=>m.name.startsWith('netunim-startup:')).map(m=>({name:m.name,ms:m.startTime}))})",
+                    'returnByValue': True, 'awaitPromise': False,
+                }, timeout=2).get('result', {}).get('result', {}).get('value')
+            raise RuntimeError(
+                f'{self.label}: application boot did not finish within {APPLICATION_BOOT_TIMEOUT:g}s '
+                f'(generation {self.browser_generation}, elapsed {time.monotonic()-started:.2f}s); '
+                f'startup milestones: {json.dumps(evidence)}'
+            ) from error
+
     def call(self, method: str, params: dict | None = None, *, timeout: float | None = None, session_id: str | None = None):
         self.seq += 1
         ident = self.seq
         previous_timeout = self.ws.gettimeout()
+        deadline = time.monotonic() + timeout if timeout is not None else None
         if timeout is not None:
             self.ws.settimeout(timeout)
         try:
@@ -794,6 +827,11 @@ class BrowserSession:
                 request['sessionId'] = session_id
             self.ws.send(json.dumps(request))
             while True:
+                if deadline is not None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise websocket.WebSocketTimeoutException(f'{method} deadline expired')
+                    self.ws.settimeout(remaining)
                 message = json.loads(self.ws.recv())
                 if message.get("id") == ident:
                     return message

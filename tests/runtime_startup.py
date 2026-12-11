@@ -22,7 +22,7 @@ assert 2 <= CPU_RATE <= 8
 
 
 def measure(browser, app):
-    browser.evaluate("import('./assets/js/main.js').then(m=>m.appReady).then(()=>true)")
+    browser.wait_for_app_boot()
     result = browser.evaluate("""(async()=>{
       const {startupSnapshot}=await import('./assets/js/shared/startup-timing.js');
       const timeline=startupSnapshot(),end=timeline.marks['composition-start'];

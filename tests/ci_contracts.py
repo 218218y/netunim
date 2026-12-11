@@ -41,6 +41,65 @@ class VerificationContracts(unittest.TestCase):
         # Synthetic reports below must not pollute the real CI job summary.
         os.environ.pop("GITHUB_STEP_SUMMARY", None)
 
+    def test_application_boot_uses_explicit_readiness_budget_without_retry(self):
+        from unittest.mock import Mock
+        session = object.__new__(browser_harness.BrowserSession)
+        session.instrument = True
+        session.evaluate = Mock(return_value=True)
+        session.call = Mock()
+        session.wait_for_app_boot()
+        session.evaluate.assert_called_once_with('appReady.then(()=>true)', timeout=30.0)
+        session.call.assert_not_called()
+        session.evaluate.reset_mock()
+        session.instrument = False
+        session.wait_for_app_boot()
+        session.evaluate.assert_called_once_with("import('./assets/js/main.js').then(m=>m.appReady).then(()=>true)", timeout=30.0)
+        session.evaluate.return_value = None
+        with self.assertRaisesRegex(RuntimeError, 'boot completion was not acknowledged'):
+            session.wait_for_app_boot()
+
+    def test_application_boot_timeout_records_milestones_and_never_retries(self):
+        from unittest.mock import Mock
+        session = object.__new__(browser_harness.BrowserSession)
+        session.instrument = True; session.label = 'restore'; session.browser_generation = 2
+        error = browser_harness.websocket.WebSocketTimeoutException('synthetic boot timeout')
+        session.evaluate = Mock(side_effect=error)
+        session.call = Mock(return_value={'result': {'result': {'value': {
+            'ready': 'complete', 'marks': [{'name': 'netunim-startup:recovery-start', 'ms': 1000}]
+        }}}})
+        with self.assertRaisesRegex(RuntimeError, 'application boot did not finish within 30s.*generation 2.*recovery-start') as caught:
+            session.wait_for_app_boot()
+        self.assertIs(caught.exception.__cause__, error)
+        session.evaluate.assert_called_once()
+        session.call.assert_called_once()
+        self.assertFalse(session.call.call_args.args[1]['awaitPromise'])
+        self.assertEqual(session.call.call_args.kwargs['timeout'], 2)
+
+    def test_explicit_cdp_deadline_accepts_late_ack_and_restores_socket_timeout(self):
+        from unittest.mock import Mock
+        session = object.__new__(browser_harness.BrowserSession)
+        session.seq = 0; session.ws = Mock(); session.ws.gettimeout.return_value = 5
+        session.ws.recv.side_effect = [json.dumps({'method': 'Runtime.consoleAPICalled'}), json.dumps({'id': 1, 'result': {}})]
+        session._record_event = Mock()
+        with patch.object(browser_harness.time, 'monotonic', side_effect=[100, 100, 109]):
+            self.assertEqual(session.call('Runtime.evaluate', timeout=30), {'id': 1, 'result': {}})
+        self.assertEqual([call.args[0] for call in session.ws.settimeout.call_args_list], [30, 30, 21, 5])
+        session._record_event.assert_called_once_with({'method': 'Runtime.consoleAPICalled'})
+        session.ws.send.assert_called_once()
+
+    def test_explicit_cdp_deadline_cannot_be_extended_by_events(self):
+        from unittest.mock import Mock
+        session = object.__new__(browser_harness.BrowserSession)
+        session.seq = 0; session.ws = Mock(); session.ws.gettimeout.return_value = 5
+        session.ws.recv.return_value = json.dumps({'method': 'Runtime.consoleAPICalled'})
+        session._record_event = Mock()
+        with patch.object(browser_harness.time, 'monotonic', side_effect=[100, 100, 131]):
+            with self.assertRaisesRegex(browser_harness.websocket.WebSocketTimeoutException, 'deadline expired'):
+                session.call('Runtime.evaluate', timeout=30)
+        session.ws.recv.assert_called_once()
+        session.ws.send.assert_called_once()
+        self.assertEqual(session.ws.settimeout.call_args.args, (5,))
+
     def test_browser_startup_fails_immediately_if_chrome_exits(self):
         from unittest.mock import Mock
         process = Mock(returncode=7)
