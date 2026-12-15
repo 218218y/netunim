@@ -21,16 +21,17 @@ chrome://settings/content/all
 
 העלאת מיגרציות פקודות חדשות
 שלב 1 - בדיקה לפני העלאה
-supabase --version
-supabase migration list --workdir . --remote=bupoidcurcxuypfrjqio
-supabase db push --dry-run --workdir . --remote=bupoidcurcxuypfrjqio
+
+.\supabase-netunim.ps1 --version
+.\supabase-netunim.ps1 migration list --workdir . --remote
+.\supabase-netunim.ps1 db push --dry-run --workdir . --remote
 
 .\verify.bat --no-pause
 
-שלב 2 — העלאת המיגרציות ואימות לאחר הפריסה
-supabase db push --workdir . --remote=bupoidcurcxuypfrjqio --yes
-supabase migration list --workdir . --remote=bupoidcurcxuypfrjqio
-supabase db push --dry-run --workdir . --remote=bupoidcurcxuypfrjqio
+שלב -2 העלאה ובדיקה
+.\supabase-netunim.ps1 db push --workdir . --remote --yes
+.\supabase-netunim.ps1 migration list --workdir . --remote
+.\supabase-netunim.ps1 db push --dry-run --workdir . --remote
 python tools/supabase_deploy_gate.py
 
 

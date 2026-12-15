@@ -16,6 +16,10 @@ import supabase_deploy_gate as gate
 
 class SupabaseDeployGateContracts(unittest.TestCase):
     def setUp(self):
+        # The contract suite must never read a developer's real DPAPI secret.
+        path_mock = patch.object(gate, 'saved_pooler_path', return_value=None)
+        path_mock.start()
+        self.addCleanup(path_mock.stop)
         self.target = json.loads((gate.ROOT/'supabase/postflight-target.json').read_text(encoding='utf8'))
         self.expected = json.loads((gate.ROOT/'supabase'/self.target['schema_snapshot']).read_text(encoding='utf8'))
         self.history = json.loads((gate.ROOT/'supabase'/self.target['migration_snapshot']).read_text(encoding='utf8'))['migrations']
@@ -137,6 +141,52 @@ class SupabaseDeployGateContracts(unittest.TestCase):
             run.return_value = subprocess.CompletedProcess([], 1, '', 'SECRET_MUST_NOT_APPEAR')
             with self.assertRaises(SystemExit) as failure:
                 gate.capture_live(self.target, Path(directory), 'cli')
+            self.assertNotIn('SECRET_MUST_NOT_APPEAR', str(failure.exception))
+
+    def test_saved_pooler_is_pinned_to_production_and_read_only(self):
+        url = f"postgresql://postgres.{self.target['project_id']}:synthetic%40password@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres"
+        row = dict(inventory={}, migrations=[], manifest=[], project_id=self.target['project_id'], captured_at='now', build_fingerprint='fp')
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(gate, 'saved_pooler_path', return_value=Path('synthetic.dburl')), \
+             patch.object(gate.shutil, 'which', side_effect=lambda name: name), \
+             patch.object(gate.subprocess, 'run') as run:
+            run.side_effect = [subprocess.CompletedProcess([], 0, url, ''),
+                               subprocess.CompletedProcess([], 0, json.dumps({'rows': [row]}), '')]
+            path = gate.capture_live(self.target, Path(directory), 'cli')
+            self.assertEqual(json.loads(path.read_text(encoding='utf8')), row)
+            decrypt, query = run.call_args_list
+            self.assertIn('ConvertTo-SecureString', decrypt.args[0][-1])
+            self.assertIn('--remote=' + url, query.args[0])
+            self.assertNotIn('--remote=' + self.target['project_id'], query.args[0])
+            self.assertIn('--read-only', query.args[0])
+            self.assertNotIn('--yes', query.args[0])
+            self.assertNotIn(url, path.read_text(encoding='utf8'))
+
+    def test_wrong_or_unsafe_pooler_is_rejected_without_connecting(self):
+        url = f"postgresql://postgres.{self.target['project_id']}:synthetic-secret@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres"
+        invalid = [url.replace(self.target['project_id'], 'wrongproject'),
+                   url.replace(':5432', ':6543'), url.replace('.pooler.supabase.com', '.example.org'),
+                   url.replace('/postgres', '/other'), url+'?host=example.org',
+                   url+'?user=wrong', url+'?sslmode=disable', url+'#fragment']
+        for bad in invalid:
+            with self.subTest(case=invalid.index(bad)), tempfile.TemporaryDirectory() as directory, \
+                 patch.object(gate, 'saved_pooler_path', return_value=Path('synthetic.dburl')), \
+                 patch.object(gate.shutil, 'which', return_value='powershell.exe'), \
+                 patch.object(gate.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, bad, '')) as run:
+                with self.assertRaisesRegex(SystemExit, 'does not match') as failure:
+                    gate.capture_live(self.target, Path(directory), 'cli')
+                self.assertEqual(run.call_count, 1)
+                self.assertNotIn('synthetic-secret', str(failure.exception))
+        self.assertEqual(gate.validate_pooler_url(url+'?sslmode=require', self.target['project_id']), url+'?sslmode=require')
+
+    def test_unreadable_saved_connection_never_falls_back_to_other_account(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(gate, 'saved_pooler_path', return_value=Path('synthetic.dburl')), \
+             patch.object(gate.shutil, 'which', return_value='powershell.exe'), \
+             patch.object(gate.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, '', 'SECRET_MUST_NOT_APPEAR')) as run:
+            with self.assertRaisesRegex(SystemExit, 'unable to read') as failure:
+                gate.capture_live(self.target, Path(directory), 'cli')
+            self.assertEqual(run.call_count, 1)
             self.assertNotIn('SECRET_MUST_NOT_APPEAR', str(failure.exception))
 
     def test_cli_rejects_partial_multiple_or_malformed_catalog_rows(self):

@@ -6,10 +6,12 @@ No migration is applied and no tracked receipt/schema is rewritten here.
 """
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from urllib.parse import parse_qsl, urlsplit
 
 from supabase_postflight import (ROOT, build_fingerprint, canonical, connector_capture,
                                 release_gate, verify_evidence, require_release_migrations)
@@ -17,12 +19,69 @@ from supabase_capture_query import query_statement
 from supabase_migration_manifest import manifest as local_manifest, verify_server_manifest
 
 
+def saved_pooler_path():
+    """Reuse the operator's existing DPAPI-protected, machine-local Netunim URL."""
+    if os.name != 'nt' or not os.environ.get('LOCALAPPDATA'):
+        return None
+    path = Path(os.environ['LOCALAPPDATA'])/'SupabaseCredentials'/'netunim.dburl'
+    return path if path.is_file() else None
+
+
+def validate_pooler_url(value, project_id):
+    # The capture SQL embeds the expected project ID. Therefore the transport
+    # must also be pinned to that project, not merely any PostgreSQL database.
+    # Disallow query parameters that could override host/user/database/port.
+    try:
+        uri = urlsplit(value)
+        options = parse_qsl(uri.query, keep_blank_values=True, strict_parsing=True)
+        valid = (not any(c.isspace() or ord(c) < 32 for c in value)
+                 and uri.scheme in ('postgres', 'postgresql')
+                 and uri.username == 'postgres.' + project_id
+                 and bool(uri.password) and uri.password not in ('[YOUR-PASSWORD]', '[YOUR-DATABASE-PASSWORD]')
+                 and uri.port == 5432 and uri.path == '/postgres' and not uri.fragment
+                 and re.fullmatch(r'aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com', uri.hostname or '')
+                 and len(options) <= 1
+                 and all(k == 'sslmode' and v in ('require', 'verify-ca', 'verify-full') for k, v in options))
+    except ValueError:
+        valid = False
+    if not valid:
+        raise SystemExit('FAIL: saved Session Pooler URL does not match the configured Production project. No site uploaded.')
+    return value
+
+
+def saved_pooler_url(target):
+    path = saved_pooler_path()
+    if path is None:
+        return None
+    # ConvertFrom-SecureString without an explicit key uses Windows DPAPI.
+    # Decrypt via the same OS mechanism, without writing plaintext to disk,
+    # shell history, the repository or terminal output. The CLI receives the
+    # URL only as a process argument, exactly as the operator's migration wrapper.
+    powershell = shutil.which('powershell.exe')
+    if not powershell:
+        raise SystemExit('FAIL: Windows PowerShell is required to read the saved Netunim connection. No site uploaded.')
+    script = ("$ErrorActionPreference = 'Stop'; "
+              "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
+              "$p = Join-Path $env:LOCALAPPDATA 'SupabaseCredentials\\netunim.dburl'; "
+              "$s = (Get-Content -LiteralPath $p -Raw).Trim() | ConvertTo-SecureString; "
+              "[Console]::Write([System.Net.NetworkCredential]::new('', $s).Password)")
+    try:
+        result = subprocess.run([powershell, '-NoProfile', '-NonInteractive', '-Command', script],
+                                cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True,
+                                encoding='utf8', timeout=20)
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        raise SystemExit('FAIL: unable to read the saved encrypted Netunim connection. No site uploaded.') from None
+    if result.returncode:
+        raise SystemExit('FAIL: unable to read the saved encrypted Netunim connection. No site uploaded.')
+    return validate_pooler_url(result.stdout, target['project_id'])
+
+
 def live_source():
     if os.environ.get('NETUNIM_SUPABASE_CAPTURE'):
         return 'capture'
     if os.environ.get('PGSERVICE') or all(os.environ.get(k) for k in ('PGHOST', 'PGDATABASE', 'PGUSER')):
         return 'postgres'
-    if shutil.which('supabase'):
+    if saved_pooler_path() is not None or shutil.which('supabase'):
         return 'cli'
     return None
 
@@ -31,6 +90,7 @@ def capture_live(target, directory, source):
     if source == 'capture':
         return Path(os.environ['NETUNIM_SUPABASE_CAPTURE'])
     sql = query_statement()
+    pooler_url = None
     if source == 'postgres':
         command = ['psql', '-X', '-w', '-qAt', '-v', 'ON_ERROR_STOP=1']
         select_sql = sql.strip().removesuffix(';')
@@ -41,18 +101,25 @@ def capture_live(target, directory, source):
         # v3 defaults to the local stack and requires consent for remote SQL
         # unless --read-only enforces a read-only query. Pin Production explicitly.
         # --agent=no avoids an agent-specific JSON warning envelope.
+        pooler_url = saved_pooler_url(target)
+        if pooler_url:
+            print('Using saved Netunim Session Pooler (IPv4) for read-only verification.', flush=True)
+        remote = pooler_url or target['project_id']
         command = [shutil.which('supabase') or 'supabase', 'db', 'query',
                    '--file', str(path), '--output', 'json', '--read-only',
-                   '--agent=no', '--remote=' + target['project_id']]
+                   '--agent=no', '--remote=' + remote]
         input_sql = None
     try:
         result = subprocess.run(command, cwd=ROOT, input=input_sql, stdin=subprocess.DEVNULL if input_sql is None else None,
                                 env={**os.environ, 'PGCLIENTENCODING': 'UTF8', 'PGCONNECT_TIMEOUT': '10'},
                                 encoding='utf8', capture_output=True, timeout=120)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise SystemExit('FAIL: live Supabase catalog read unavailable/timed out. No site uploaded.') from error
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        raise SystemExit('FAIL: live Supabase catalog read unavailable/timed out. No site uploaded.') from None
     if result.returncode:
         # CLI diagnostics may include connection details; never echo them or tokens.
+        if pooler_url:
+            raise SystemExit('FAIL: read-only catalog query through the saved Netunim Session Pooler failed. '
+                             'No site uploaded. CLI diagnostics withheld to protect credentials.')
         raise SystemExit('FAIL: live Supabase catalog read failed. Check connectivity and supabase login; '
                          'Supabase CLI v3 must support db query --read-only --remote=<project> '
                          '--file --output json. No site uploaded.')
