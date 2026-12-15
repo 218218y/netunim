@@ -2,7 +2,7 @@ import {startupMark} from '../shared/startup-timing.js';
 import {beginMeasure} from '../shared/runtime-performance.js';
 import {createCleanViewCache} from '../shared/clean-view-cache.js';
 import {checkTodayISO} from '../core/dates.js';
-import {supplierYearDefault} from '../state/supplier-year-preference.js';
+import {getSupplierYearDefault} from '../state/contexts.js';
 
 
 // Dependencies are supplied by the composition root; this module has no startup side effects.
@@ -31,11 +31,11 @@ function syncActiveNav(){
 
 function render({supplierScrollMode='auto'}={}){const done=beginMeasure(`orders:render:${ui.currentView}`);try{syncActiveNav();if(ui.currentView==='dashboard')renderDashboard();else if(ui.currentView==='supplier')renderSupplier({scrollMode:supplierScrollMode});else if(ui.currentView==='customers'||ui.currentView==='customer-orders')renderCustomers();else if(ui.currentView==='service')renderService();else if(ui.currentView==='kupa')renderKupa();else if(ui.currentView==='checks')renderChecks();else if(ui.currentView==='warehouse')renderWarehouse();else if(ui.currentView==='summary')renderSummary();else if(ui.currentView==='notes')renderNotes();else if(ui.currentView==='calendar')renderCalendar();else if(ui.currentView==='tax-calculator')renderTaxCalculator();else renderSettings();viewCache.markRendered(ui.currentView);refreshAlertCenter();startupMark('first-view-render')}finally{done()}}
 
-function renderDashboard(){ui.currentView='supplier';supplierUi.supplierYearView=supplierYearDefault(supplierUi);syncActiveNav();renderSupplier({scrollMode:'end'})}
+function renderDashboard(){ui.currentView='supplier';supplierUi.supplierYearView=getSupplierYearDefault(supplierUi);syncActiveNav();renderSupplier({scrollMode:'end'})}
 
 function prepareView(view){
   if(ui.currentView==='tax-calculator'&&view!=='tax-calculator')leaveTaxCalculator();
-  ui.currentView=view;supplierUi.supplierBulkMode=false;supplierUi.supplierMoveTargetId=null;supplierUi.supplierBulkSelected.clear();supplierUi.supplierBulkAnchorId=null;customerUi.customerBulkMode=false;customerUi.customerBulkSelected.clear();customerUi.customerBulkAnchorId=null;serviceUi.serviceBulkMode=false;serviceUi.serviceBulkSelected.clear();serviceUi.serviceBulkAnchorId=null;warehouseUi.warehouseBulkMode=false;warehouseUi.warehouseBulkSelected.clear();warehouseUi.warehouseBulkAnchorId=null;notesUi.notesBulkMode=false;notesUi.notesBulkSelected.clear();notesUi.notesBulkAnchorId=null;if(ui.currentView==='customers')customerUi.customerTab='debts';else if(ui.currentView==='customer-orders')customerUi.customerTab='orders';if(ui.currentView==='supplier'){if(!supplierUi.currentSupplierId)supplierUi.currentSupplierId=model.state.suppliers[0]?.id;supplierUi.supplierYearView=supplierYearDefault(supplierUi)}supplierUi.searchText=''
+  ui.currentView=view;supplierUi.supplierBulkMode=false;supplierUi.supplierMoveTargetId=null;supplierUi.supplierBulkSelected.clear();supplierUi.supplierBulkAnchorId=null;customerUi.customerBulkMode=false;customerUi.customerBulkSelected.clear();customerUi.customerBulkAnchorId=null;serviceUi.serviceBulkMode=false;serviceUi.serviceBulkSelected.clear();serviceUi.serviceBulkAnchorId=null;warehouseUi.warehouseBulkMode=false;warehouseUi.warehouseBulkSelected.clear();warehouseUi.warehouseBulkAnchorId=null;notesUi.notesBulkMode=false;notesUi.notesBulkSelected.clear();notesUi.notesBulkAnchorId=null;if(ui.currentView==='customers')customerUi.customerTab='debts';else if(ui.currentView==='customer-orders')customerUi.customerTab='orders';if(ui.currentView==='supplier'){if(!supplierUi.currentSupplierId)supplierUi.currentSupplierId=model.state.suppliers[0]?.id;supplierUi.supplierYearView=getSupplierYearDefault(supplierUi)}supplierUi.searchText=''
 }
 
 function setCustomerRoute(tab){ui.currentView=tab==='orders'?'customer-orders':'customers';syncActiveNav()}

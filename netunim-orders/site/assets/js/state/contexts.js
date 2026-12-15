@@ -1,4 +1,33 @@
-import {readSupplierYearDefault} from './supplier-year-preference.js';
+// A browser-local presentation preference, separate from the active year filter.
+const SUPPLIER_YEAR_VIEW_KEY = 'orders.supplier.year-view.v1';
+
+function isDefaultYearView(value) {
+  return value === 'current' || value === 'all';
+}
+
+function readSupplierYearDefault() {
+  try {
+    const value = globalThis.localStorage?.getItem(SUPPLIER_YEAR_VIEW_KEY);
+    return isDefaultYearView(value) ? value : 'current';
+  } catch {
+    return 'current';
+  }
+}
+
+export function getSupplierYearDefault(supplierUi) {
+  return isDefaultYearView(supplierUi.supplierYearDefault) ? supplierUi.supplierYearDefault : 'current';
+}
+
+// Only an explicit selection of Current or All may change the default.
+export function rememberSupplierYearDefault(supplierUi, value) {
+  if (!isDefaultYearView(value)) return;
+  supplierUi.supplierYearDefault = value;
+  try {
+    globalThis.localStorage?.setItem(SUPPLIER_YEAR_VIEW_KEY, value);
+  } catch {
+    // A restricted browser must still allow the selection for this session.
+  }
+}
 
 export function createContexts(){
 const defaultYearView=readSupplierYearDefault();

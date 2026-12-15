@@ -52,7 +52,19 @@ if (input.mode==='instrument') {
   }
   const indexModules=indexModuleClosure();
   const contextPath=path.join(input.site,'assets/js/state/contexts.js');
-  const contextFields=fs.existsSync(contextPath)?parse(fs.readFileSync(contextPath,'utf8')).body[0].declaration.body.body.find(n=>n.type==='ReturnStatement').argument.properties.flatMap(p=>p.value.properties.map(f=>[f.key.name,p.key.name])):[];
+  function readContextFields(file) {
+    if (!fs.existsSync(file)) return [];
+    const ast=parse(fs.readFileSync(file,'utf8'));
+    const factory=ast.body.filter(node=>node.type==='ExportNamedDeclaration')
+      .map(node=>node.declaration)
+      .find(node=>node?.type==='FunctionDeclaration'&&node.id.name==='createContexts');
+    const contextObject=factory?.body.body.find(node=>node.type==='ReturnStatement')?.argument;
+    if (contextObject?.type!=='ObjectExpression') {
+      throw new Error(`${file}: expected createContexts() to return a context object literal`);
+    }
+    return contextObject.properties.flatMap(context=>context.value.properties.map(field=>[field.key.name,context.key.name]));
+  }
+  const contextFields=readContextFields(contextPath);
   function visit(dir) {
     for (const entry of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name,'en'))) {
       const file=path.join(dir,entry.name);

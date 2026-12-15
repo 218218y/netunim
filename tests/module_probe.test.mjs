@@ -99,3 +99,29 @@ test('real-site instrumentation follows index.html and excludes controllers owne
     assert.doesNotMatch(readFileSync(join(site,'assets/js/reset-page.js'),'utf8'),/__testBindings/,'page-only controller is not rewritten by the main-page probe');
   }finally{rmSync(site,{recursive:true,force:true})}
 });
+
+test('context probes find the exported factory after imports and other declarations',async()=>{
+  const site=mkdtempSync(join(tmpdir(),'netunim-context-probe-'));
+  try{
+    mkdirSync(join(site,'assets/js/state'),{recursive:true});
+    writeFileSync(join(site,'package.json'),'{"type":"module"}');
+    writeFileSync(join(site,'assets/js/state/defaults.js'),'export const seed="current";');
+    writeFileSync(join(site,'assets/js/state/contexts.js'),`
+import {seed} from './defaults.js';
+export function unrelated(){return {ignored:{wrongField:true}}}
+export function createContexts(){return {supplierUi:{supplierYearView:seed}}}
+`);
+    writeFileSync(join(site,'assets/js/main.js'),`
+import {createContexts} from './state/contexts.js';
+const {supplierUi}=createContexts();
+export function selectedYear(){return supplierUi.supplierYearView}
+`);
+    const inventory=run({mode:'instrument',site});
+    assert.ok(inventory.includes('supplierYearView'));
+    assert.ok(!inventory.includes('wrongField'));
+    const {bindings}=await import(pathToFileURL(join(site,'test-access.js')));
+    assert.equal(bindings.supplierYearView,'current');
+    bindings.supplierYearView='all';
+    assert.equal(bindings.selectedYear(),'all');
+  }finally{rmSync(site,{recursive:true,force:true})}
+});

@@ -2,7 +2,7 @@ import { esc } from '../../core/values.js';
 import { money } from '../../core/money.js';
 import { ALL_SUPPLIERS_ID, validSupplierYear, transactionFinancialStatsData, supplierRenderModelData, supplierViewRowsData } from './model.js';
 import { $ } from '../../state/constants.js';
-import { supplierYearDefault } from '../../state/supplier-year-preference.js';
+import { getSupplierYearDefault } from '../../state/contexts.js';
 // Dependencies are supplied by the composition root; this module has no startup side effects.
 export function createDomainsSuppliersView({ model, supplierUi, mountViewLayout, orderedSuppliers, captureSupplierViewport, restoreSupplierViewport, syncSupplierBulkUi, supplierMoveTargetRow, storeSupplierViewport, scrollSupplierTransactionsEnd, scheduleSave }) {
     function supplierSearchText(t, assignedYear = null, supplierName = '') {
@@ -27,7 +27,7 @@ export function createDomainsSuppliersView({ model, supplierUi, mountViewLayout,
         const availableYears = [...new Set(contexts.flatMap(({ ctx }) => ctx.years))].sort((a, b) => b - a);
         let selectedArchiveYear = ['current', 'all'].includes(supplierUi.supplierYearView) ? null : validSupplierYear(supplierUi.supplierYearView);
         if (!['current', 'all'].includes(supplierUi.supplierYearView) && (selectedArchiveYear === null || !availableYears.includes(selectedArchiveYear))) {
-            supplierUi.supplierYearView = supplierYearDefault(supplierUi);
+            supplierUi.supplierYearView = getSupplierYearDefault(supplierUi);
             selectedArchiveYear = null;
         }
         return {

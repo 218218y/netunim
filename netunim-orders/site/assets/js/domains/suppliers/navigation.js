@@ -1,7 +1,7 @@
 import {ALL_SUPPLIERS_ID, validSupplierYear} from './model.js';
 import {$} from '../../state/constants.js';
 import {searchMatch} from '../../core/search.js';
-import {rememberSupplierYearDefault, supplierYearDefault} from '../../state/supplier-year-preference.js';
+import {rememberSupplierYearDefault, getSupplierYearDefault} from '../../state/contexts.js';
 
 // Dependencies are supplied by the composition root; this module has no startup side effects.
 export function createDomainsSuppliersNavigation({supplierUi, ui, supplierYearContext, renderSupplier, render}){
@@ -13,12 +13,12 @@ function setSupplierYearView(value){
   }else{
     const ctx=supplierUi.currentSupplierId===ALL_SUPPLIERS_ID?null:supplierYearContext(supplierUi.currentSupplierId);
     const year=validSupplierYear(value);
-    supplierUi.supplierYearView=year!==null&&(ctx===null||ctx.years.includes(year))?String(year):supplierYearDefault(supplierUi);
+    supplierUi.supplierYearView=year!==null&&(ctx===null||ctx.years.includes(year))?String(year):getSupplierYearDefault(supplierUi);
   }
   supplierUi.supplierBulkSelected.clear();supplierUi.supplierBulkAnchorId=null;renderSupplier({scrollMode:'end'});
 }
 
-function switchSupplier(id){if(!id||id===supplierUi.currentSupplierId)return;supplierUi.supplierMoveTargetId=null;supplierUi.supplierBulkSelected.clear();supplierUi.supplierBulkAnchorId=null;if(id===ALL_SUPPLIERS_ID)supplierUi.supplierBulkMode=false;supplierUi.currentSupplierId=id;ui.currentView='supplier';supplierUi.supplierYearView=supplierYearDefault(supplierUi);supplierUi.searchText='';render({supplierScrollMode:'end'})}
+function switchSupplier(id){if(!id||id===supplierUi.currentSupplierId)return;supplierUi.supplierMoveTargetId=null;supplierUi.supplierBulkSelected.clear();supplierUi.supplierBulkAnchorId=null;if(id===ALL_SUPPLIERS_ID)supplierUi.supplierBulkMode=false;supplierUi.currentSupplierId=id;ui.currentView='supplier';supplierUi.supplierYearView=getSupplierYearDefault(supplierUi);supplierUi.searchText='';render({supplierScrollMode:'end'})}
 
 function supplierMenuOptions(menu=$('#supplierMenu')){return menu?[...menu.querySelectorAll('[data-supplier-picker-option]')]:[]}
 
@@ -71,7 +71,7 @@ function closeSupplierMenu(){const menu=$('#supplierMenu');if(!menu)return;setSu
 
 function chooseSupplier(id){closeSupplierMenu();switchSupplier(id)}
 
-function openSupplier(id){supplierUi.supplierMoveTargetId=null;supplierUi.supplierBulkSelected.clear();supplierUi.supplierBulkAnchorId=null;supplierUi.currentSupplierId=id;ui.currentView='supplier';supplierUi.supplierYearView=supplierYearDefault(supplierUi);supplierUi.filterMode='all';supplierUi.searchText='';render({supplierScrollMode:'end'})}
+function openSupplier(id){supplierUi.supplierMoveTargetId=null;supplierUi.supplierBulkSelected.clear();supplierUi.supplierBulkAnchorId=null;supplierUi.currentSupplierId=id;ui.currentView='supplier';supplierUi.supplierYearView=getSupplierYearDefault(supplierUi);supplierUi.filterMode='all';supplierUi.searchText='';render({supplierScrollMode:'end'})}
 
 return { setSupplierYearView, switchSupplier, toggleSupplierMenu, closeSupplierMenu, filterSupplierMenu, supplierMenuSearchKeydown, chooseSupplier, openSupplier };
 }
