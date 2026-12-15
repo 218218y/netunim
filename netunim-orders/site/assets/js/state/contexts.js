@@ -1,4 +1,7 @@
+import {readSupplierYearDefault} from './supplier-year-preference.js';
+
 export function createContexts(){
+const defaultYearView=readSupplierYearDefault();
 return {
   model:{
     state:null
@@ -47,7 +50,8 @@ return {
     currentSupplierId:null,
     filterMode:'all',
     searchText:'',
-    supplierYearView:'current',
+    supplierYearDefault:defaultYearView,
+    supplierYearView:defaultYearView,
     supplierOrderDraft:[],
     supplierViewportMemory:new Map(),
     supplierBulkMode:false,
