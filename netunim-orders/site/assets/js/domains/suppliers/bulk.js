@@ -1,3 +1,4 @@
+import {supplierYearBoundaryPreview} from './year-boundary-preview.js';
 import {validSupplierYear} from './model.js';
 import {getSupplierYearDefault} from '../../state/contexts.js';
 import {esc} from '../../core/values.js';
@@ -41,7 +42,24 @@ function executeSupplierTransactionMove(id,afterId=''){const preview=supplierMov
 
 function openSelectedSupplierYearBoundary(){const ids=[...supplierUi.supplierBulkSelected].filter(id=>model.state.transactions.some(t=>t.id===id&&t.supplierId===supplierUi.currentSupplierId));if(ids.length!==1)return toast('יש לבחור שורה אחת בלבד לסימון סוף שנה');openSupplierYearBoundaryModal(ids[0])}
 
-function openSupplierYearBoundaryModal(id){const t=model.state.transactions.find(x=>x.id===id);if(!t||t.supplierId!==supplierUi.currentSupplierId)return;const ctx=supplierYearContext(t.supplierId),seq=Number(t.sequence||0),others=ctx.boundaries.filter(b=>b.id!==id),prev=[...others].filter(b=>b.sequence<seq).sort((a,b)=>b.sequence-a.sequence)[0]||null,next=[...others].filter(b=>b.sequence>seq).sort((a,b)=>a.sequence-b.sequence)[0]||null,current=validSupplierYear(t.yearEnd),suggested=current??(prev?prev.year+1:next?next.year-1:new Date().getFullYear()),startSeq=prev?prev.sequence+1:1,count=ctx.rows.filter(row=>Number(row.sequence||0)>=startSeq&&Number(row.sequence||0)<=seq).length;modal(current!==null?'עריכת סימון סוף שנה':'סימון סוף שנה',`<div class="form-grid"><div class="field"><label>שנה</label><input id="supplierYearEndInput" type="number" min="2000" max="2100" step="1" value="${esc(suggested)}"></div><div class="field full"><div class="notice">הגבול ייקבע <b>אחרי שורה ${esc(t.sequence)}</b>. ${esc(count)} פעולות, מהגבול הקודם ועד השורה הזו, ישויכו לשנה שתבחר.</div></div><div class="field full"><div class="notice">בתצוגה השוטפת פעולות משנה סגורה ייעלמו רק לאחר שהושלמו. הזמנה נחשבת מושלמת כש<b>חשבונית התקבלה, חתום וסופק</b> מסומנים כן. פעולות פיננסיות שבהן שלושת הסטטוסים אינם רלוונטיים נחשבות סגורות.</div></div>${prev?`<div class="field"><label>גבול קודם</label><div class="notice">סוף ${esc(prev.year)} · שורה ${esc(prev.sequence)}</div></div>`:''}${next?`<div class="field"><label>גבול הבא</label><div class="notice">סוף ${esc(next.year)} · שורה ${esc(next.sequence)}</div></div>`:''}</div>`,`<button class="btn primary" data-action="save-supplier-year-boundary" data-click-arg0="${esc(id)}">שמור סימון</button>${current!==null?`<button class="btn danger" data-action="remove-supplier-year-boundary" data-click-arg0="${esc(id)}">הסר סימון סוף ${esc(current)}</button>`:''}<button class="btn" data-action="close-modal">ביטול</button>`)}
+function openSupplierYearBoundaryModal(id){
+  const t=model.state.transactions.find(x=>x.id===id);
+  if(!t||t.supplierId!==supplierUi.currentSupplierId)return;
+  const ctx=supplierYearContext(t.supplierId),seq=Number(t.sequence||0),others=ctx.boundaries.filter(b=>b.id!==id);
+  const prev=[...others].filter(b=>b.sequence<seq).sort((a,b)=>b.sequence-a.sequence)[0]||null;
+  const next=[...others].filter(b=>b.sequence>seq).sort((a,b)=>a.sequence-b.sequence)[0]||null;
+  const current=validSupplierYear(t.yearEnd),suggested=current??(prev?prev.year+1:next?next.year-1:new Date().getFullYear());
+  const startSeq=prev?prev.sequence+1:1,count=ctx.rows.filter(row=>Number(row.sequence||0)>=startSeq&&Number(row.sequence||0)<=seq).length;
+  const preview=supplierYearBoundaryPreview(model.state,t.supplierId,ctx,id);
+  if(!preview)return toast('התנועה שנבחרה אינה זמינה בכרטיס הספק');
+  modal(current!==null?'עריכת סימון סוף שנה':'סימון סוף שנה',
+    `<div class="supplier-year-dialog"><div class="supplier-year-dialog-summary"><div class="field"><label for="supplierYearEndInput">השנה שמסתיימת</label><input id="supplierYearEndInput" type="number" min="2000" max="2100" step="1" value="${esc(suggested)}"></div>`+
+    `<div class="supplier-year-dialog-count"><b>${esc(count)} תנועות ישויכו לשנה זו</b><span>עד תנועה ${esc(t.sequence)} (כולל), ${prev?`אחרי גבול סוף ${esc(prev.year)}`:'מתחילת הכרטיס'}.</span></div></div>`+
+    preview+
+    `${prev||next?`<div class="supplier-year-existing">${prev?`<span>גבול קודם: סוף ${esc(prev.year)} · תנועה ${esc(prev.sequence)}</span>`:''}${next?`<span>גבול הבא: סוף ${esc(next.year)} · תנועה ${esc(next.sequence)}</span>`:''}</div>`:''}`+
+    '<div class="notice">בתצוגה השוטפת פעולות משנה סגורה ייעלמו רק לאחר שהושלמו. הזמנה נחשבת מושלמת כש<b>חשבונית התקבלה, חתום וסופק</b> מסומנים כן. פעולות פיננסיות שבהן שלושת הסטטוסים אינם רלוונטיים נחשבות סגורות.</div></div>',
+    `<button class="btn primary" data-action="save-supplier-year-boundary" data-click-arg0="${esc(id)}">שמור סימון</button>${current!==null?`<button class="btn danger" data-action="remove-supplier-year-boundary" data-click-arg0="${esc(id)}">הסר סימון סוף ${esc(current)}</button>`:''}<button class="btn" data-action="close-modal">ביטול</button>`,{startAtTop:true});
+}
 
 function saveSupplierYearBoundary(id){const t=model.state.transactions.find(x=>x.id===id),year=validSupplierYear($('#supplierYearEndInput')?.value);if(!t||t.supplierId!==supplierUi.currentSupplierId)return;if(year===null)return toast('יש להזין שנה תקינה');const seq=Number(t.sequence||0),ctx=supplierYearContext(t.supplierId),others=ctx.boundaries.filter(b=>b.id!==id),prev=[...others].filter(b=>b.sequence<seq).sort((a,b)=>b.sequence-a.sequence)[0]||null,next=[...others].filter(b=>b.sequence>seq).sort((a,b)=>a.sequence-b.sequence)[0]||null;if(others.some(b=>b.year===year))return toast(`כבר קיים בכרטיס סימון סוף שנה ${year}`);if(prev&&year<=prev.year)return toast(`השנה חייבת להיות אחרי ${prev.year}`);if(next&&year>=next.year)return toast(`השנה חייבת להיות לפני ${next.year}`);t.yearEnd=year;t.updatedAt=new Date().toISOString();supplierUi.supplierBulkSelected.clear();supplierUi.supplierBulkAnchorId=null;supplierUi.supplierBulkMode=false;supplierUi.supplierYearView=getSupplierYearDefault(supplierUi);closeModal();scheduleSave(`סוף שנה ${year} סומן בכרטיס הספק`,{operations:[{type:'put',collection:'transactions',id:t.id,mode:'replace',record:t}]});renderSupplier({scrollMode:'end'})}
 

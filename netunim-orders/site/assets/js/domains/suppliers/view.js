@@ -1,6 +1,7 @@
 import { esc } from '../../core/values.js';
 import { money } from '../../core/money.js';
 import { ALL_SUPPLIERS_ID, validSupplierYear, transactionFinancialStatsData, supplierRenderModelData, supplierViewRowsData } from './model.js';
+import { supplierTransactionHeaders, supplierTransactionCells, triStatusClass, inlineTri } from './transaction-table.js';
 import { $ } from '../../state/constants.js';
 import { getSupplierYearDefault } from '../../state/contexts.js';
 // Dependencies are supplied by the composition root; this module has no startup side effects.
@@ -186,14 +187,9 @@ export function createDomainsSuppliersView({ model, supplierUi, mountViewLayout,
   </section>
   <div class="panel supplier-table-panel ${esc(moveLocked ? 'supplier-move-mode' : '')}">${moveGuide}<div class="table-wrap"><table class="supplier-data-table ${allMode ? 'supplier-all-table' : ''}"><thead><tr>` +
             (
-                `${supplierUi.supplierBulkMode ? '<th class="bulk-check-col"><input id="supplierBulkAll" class="bulk-check" type="checkbox" title="בחר את כל השורות המוצגות" data-change="toggle-supplier-bulk-visible"></th>' : ''}<th class="col-seq">#</th>` +
-                `${allMode ? '<th class="col-supplier table-head-center">ספק</th>' : ''}`
+                `${supplierUi.supplierBulkMode ? '<th class="bulk-check-col"><input id="supplierBulkAll" class="bulk-check" type="checkbox" title="בחר את כל השורות המוצגות" data-change="toggle-supplier-bulk-visible"></th>' : ''}${supplierTransactionHeaders({ showSupplier: allMode })}`
             ) +
-            (
-                `<th class="col-invoice table-head-center">חשבונית</th><th class="col-action table-head-center">פעולה</th><th class="col-money table-head-center">חובה</th><th class="col-money table-head-center">זכות</th>` +
-                `<th class="col-balance table-head-center">יתרה</th><th class="col-status table-head-center">חתום</th>`
-            ) +
-            `<th class="col-status table-head-center">סופק</th><th class="col-supply table-head-center">זמן / אספקה</th><th class="col-note table-head-input-text">הערה</th><th class="col-row-actions"></th></tr></thead><tbody>${moveRowsHtml}</tbody></table><section class="supplier-bottom-summary" aria-label="` +
+            `<th class="col-supply table-head-center">זמן / אספקה</th><th class="col-note table-head-input-text">הערה</th><th class="col-row-actions"></th></tr></thead><tbody>${moveRowsHtml}</tbody></table><section class="supplier-bottom-summary" aria-label="` +
             (
                 `${allMode ? 'סיכום כספי לכל הספקים' : 'סיכום כספי לספק'}"><div class="supplier-bottom-head"><h2>סיכום כספי</h2><small class="supplier-bottom-meta" data-supplier-summary="meta">${esc(financialPeriod)} · ${esc(financial.txCount)} תנועות מוצגות</small>` +
                 `</div><div class="supplier-bottom-grid"><div><span>סה״כ חובה</span>`
@@ -233,16 +229,6 @@ export function createDomainsSuppliersView({ model, supplierUi, mountViewLayout,
     }
     function boolText(v) {
         return v === true ? 'כן' : v === false ? 'לא' : '—';
-    }
-    function triStatusClass(value) {
-        return value === true ? 'tri-status-yes' : value === false ? 'tri-status-no' : '';
-    }
-    function inlineTri(t, field, label) {
-        const v = t[field];
-        return (
-            `<div class="status-toggle" title="${esc(label)} · לחיצה חוזרת על הבחירה מבטלת אותה"><button class="yes ${esc(v === true ? 'active' : '')}" data-action="set-inline-tri" data-click-arg0="${esc(t.id)}" data-click-arg1="${esc(field)}">כן</button>` +
-            `<button class="no ${esc(v === false ? 'active' : '')}" data-action="set-inline-tri-2" data-click-arg0="${esc(t.id)}" data-click-arg1="${esc(field)}">לא</button></div>`
-        );
     }
     function refreshInlineStatus(t, field) {
         const state = supplierViewState(), visible = filteredSupplierRows(state).some(row => row.t.id === t.id);
@@ -293,32 +279,17 @@ export function createDomainsSuppliersView({ model, supplierUi, mountViewLayout,
         filterSupplierSearch(supplierUi.searchText, state);
     }
     function txRow(t, balance, assignedYear = null, supplierName = '', groupStart = false) {
-        const invoiceStatus = triStatusClass(t.invoiceReceived),
-            signedStatus = triStatusClass(t.signed),
-            suppliedStatus = triStatusClass(t.supplied),
-            boundaryYear = validSupplierYear(t.yearEnd),
-            carry = supplierUi.supplierYearView === 'current' && assignedYear !== null,
-            yearTag = carry ? `<span class="year-tag carry">פתוח מ־${esc(assignedYear)}</span>` : boundaryYear !== null ? `<span class="year-tag">סוף ${esc(boundaryYear)}</span>` : '';
+        const boundaryYear = validSupplierYear(t.yearEnd),
+            carry = supplierUi.supplierYearView === 'current' && assignedYear !== null;
         return ((
             `<tr class="${esc(t.supplied === false ? 'pending' : '')} ${esc(supplierUi.supplierBulkSelected.has(t.id) ? 'bulk-selected-row' : '')} ${esc(supplierUi.supplierMoveTargetId === t.id ? 'supplier-move-source-row' : '')} ` +
             `${esc(carry ? 'year-carry-row' : '')} ${esc(boundaryYear !== null ? 'year-boundary-row' : '')} `
         ) +
             `${esc(groupStart ? 'supplier-group-start' : '')}" data-tx-id="${esc(t.id)}" data-supplier-id="${esc(t.supplierId)}" data-search="${esc(supplierSearchText(t, assignedYear, supplierName))}">` +
             `${supplierUi.supplierBulkMode ? `<td class="bulk-check-col"><input class="bulk-check" type="checkbox" ${supplierUi.supplierBulkSelected.has(t.id) ? 'checked' : ''} aria-label="בחר תנועה ${esc(t.sequence)}" data-action="toggle-supplier-bulk-row" data-change="toggle-supplier-bulk-row" data-click-arg0="${esc(t.id)}"></td>` : ''}` +
+            supplierTransactionCells(t, balance, { assignedYear, supplierName, carry }) +
             (
-                `<td class="col-seq" title="${esc(t.source?.sheet ? `${esc(t.source.sheet)}${t.source?.row ? ` · שורת מקור ${esc(t.source.row)}` : ''}` : '')}">${esc(t.sequence)}</td>` +
-                `${supplierName ? `<td class="col-supplier"><span class="supplier-row-name">${esc(supplierName)}</span></td>` : ''}<td class="col-invoice ${esc(invoiceStatus)}">`
-            ) +
-            (
-                `${inlineTri(t, 'invoiceReceived', 'חשבונית התקבלה')}</td><td class="col-action"><div class="action-text">${esc(t.action || '')}${yearTag}</div>${t.correction ? '<div class="badge red correction-badge">תיקון ייבוא</div>' : ''}</td>` +
-                `<td class="money col-money badtext">${t.debit ? `<b>${money(t.debit)}</b>` : ''}</td>`
-            ) +
-            (
-                `<td class="money col-money goodtext">${t.credit ? `<b>${money(t.credit)}</b>` : ''}</td><td class="money col-balance ${esc(balance < 0 ? 'badtext' : 'goodtext')}"><b>${money(balance)}</b></td><td class="col-status ${esc(signedStatus)}">` +
-                `${inlineTri(t, 'signed', 'חתום')}</td><td class="col-status ${esc(suppliedStatus)}">`
-            ) +
-            (
-                `${inlineTri(t, 'supplied', 'סופק')}</td><td class="col-supply"><input class="inline-input" value="${esc(t.supplyInfo || '')}" placeholder="תאריך / פרטי אספקה" data-keydown="blur-input" data-blur="save-inline-text" data-blur-arg0="${esc(t.id)}"></td>` +
+                `<td class="col-supply"><input class="inline-input" value="${esc(t.supplyInfo || '')}" placeholder="תאריך / פרטי אספקה" data-keydown="blur-input" data-blur="save-inline-text" data-blur-arg0="${esc(t.id)}"></td>` +
                 `<td class="col-note"><input class="inline-input" value="${esc(t.note || '')}`
             ) +
             (

@@ -1,6 +1,6 @@
 'use strict';
 const CACHE_PREFIX='orders-app-shell-';
-const CACHE='orders-app-shell-esm-005763a2fc07';
+const CACHE='orders-app-shell-esm-1fe5e7b7376c';
 const SHELL=[
   './',
   './index.html',
@@ -242,7 +242,9 @@ const SHELL=[
   './assets/js/domains/suppliers/navigation.js',
   './assets/js/domains/suppliers/order.js',
   './assets/js/domains/suppliers/selectors.js',
+  './assets/js/domains/suppliers/transaction-table.js',
   './assets/js/domains/suppliers/view.js',
+  './assets/js/domains/suppliers/year-boundary-preview.js',
   './assets/js/domains/warehouse/action-ports.js',
   './assets/js/domains/warehouse/bulk.js',
   './assets/js/domains/warehouse/editor.js',
