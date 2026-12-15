@@ -1,6 +1,6 @@
 'use strict';
 const CACHE_PREFIX='orders-app-shell-';
-const CACHE='orders-app-shell-esm-14a07b5b84b2';
+const CACHE='orders-app-shell-esm-fa12f06d2c4e';
 const SHELL=[
   './',
   './index.html',

@@ -57,17 +57,28 @@ function maxChargedCurrency(value) {
 
 /** @param {ProviderRecord} [raw] */
 function maxInstallments(raw = {}) {
-  const comments = String(raw.comments || ''),
-    numbers = comments.match(/\d+/g) || [],
-    planType = Math.trunc(Number(raw.planTypeId) || 0),
-    planName = String(raw.planName || '');
-  if (numbers.length >= 2) {
-    const number = Number(numbers[0]),
-      total = Number(numbers[1]);
-    if (number > 0 && total > 0) return { number, total };
-  }
-  if ([2, 3].includes(planType) || /תשלומ/.test(planName)) return null;
-  return null;
+  const comments = String(raw.comments || '');
+  const pending = raw.paymentDate == null || String(raw.paymentDate).trim() === '';
+  // Preserve the established completed-row identity contract: changing the
+  // installment ordinal of retained posted rows would invalidate protected
+  // history. New authorizations require explicit installment wording.
+  const numbers = pending
+    ? (/תשלום\s+(\d+)\s*(?:מתוך|\/)\s*(\d+)/.exec(comments)?.slice(1) ||
+        (maxInstallmentPlan(raw) ? /^\s*(\d+)\s*(?:מתוך|\/)\s*(\d+)\s*$/.exec(comments)?.slice(1) : null) || [])
+    : comments.match(/\d+/g) || [];
+  const number = Number(numbers[0]), total = Number(numbers[1]);
+  if (pending) return Number.isSafeInteger(number) && Number.isSafeInteger(total) && number > 0 && total > 1 && number <= total ? {number,total} : null;
+  return number > 0 && total > 0 ? {number,total} : null;
+}
+
+/** The plan identifies the kind of purchase independently of whether MAX has
+ * published a payment ordinal. Codes 2/3 and the explicit plan labels are also
+ * used by israeli-bank-scrapers. Do not infer an ordinal from originalTerm or
+ * amountLeft: the supplied diagnostics do not establish their semantics.
+ * @param {ProviderRecord} raw */
+function maxInstallmentPlan(raw) {
+  const name = String(raw.planName || '').trim();
+  return [2, 3].includes(Number(raw.planTypeId)) || /תשלומים|קרדיט|פריסת העסקה הדחויה/.test(name);
 }
 
 /** @param {ProviderRecord} [raw] */
@@ -212,6 +223,12 @@ function maxOffCyclePayment(raw) {
   return day < 7 || day > 18;
 }
 
+/** Optional diagnostic fields are observations, not schema authority.
+ * @param {unknown} value */
+function maxDiagnosticNumber(value) {
+  return typeof value === 'string' || typeof value === 'number' && Number.isFinite(value) ? maxNumber(value) : null;
+}
+
 /** @param {MaxCandidate} item */
 function maxCandidateAudit(item) {
   const raw = item.raw,
@@ -236,6 +253,11 @@ function maxCandidateAudit(item) {
     issuerExchangeRate: maxNumber(deal?.issuerExchangeRate),
     foreignSignals,
     offCyclePayment,
+    pending: raw.paymentDate == null || String(raw.paymentDate).trim() === '',
+    installmentPlan: maxInstallmentPlan(raw),
+    installments: maxInstallments(raw),
+    originalTerm: maxDiagnosticNumber(deal?.originalTerm),
+    amountLeft: maxDiagnosticNumber(deal?.amountLeft),
   };
 }
 
@@ -322,11 +344,13 @@ export function extractMaxTransactionCandidates(input) {
     if (audit.foreignSignals.length) summary.foreignSignalCount++;
     if (audit.offCyclePayment) summary.offCycleCount++;
     accountSummary.set(accountSuffix, summary);
-    if (audit.foreignSignals.length || audit.offCyclePayment) auditRows.push(audit);
+    if (audit.foreignSignals.length || audit.offCyclePayment || audit.pending || audit.installmentPlan || audit.installments) auditRows.push(audit);
   }
   auditRows.sort(
     (a, b) =>
       Number(b.foreignSignals.length > 0) - Number(a.foreignSignals.length > 0) ||
+      Number(b.offCyclePayment) - Number(a.offCyclePayment) ||
+      Number(b.pending) - Number(a.pending) ||
       String(b.paymentDate || '').localeCompare(String(a.paymentDate || '')) ||
       String(b.purchaseDate || '').localeCompare(String(a.purchaseDate || ''))
   );
@@ -376,7 +400,7 @@ export function normalizeMaxRawTransaction(raw, categories = new Map()) {
     throw safeError('MAX החזירה תאריך חיוב שאינו תקין. העסקה לא תועבר לרשימה ללא חודש חיוב.', 'CREDIT_PROVIDER_SCHEMA_ERROR', { stage: 'MaxTransactions',diagnosticReason:'invalid_billing_date' });
   return {
     identifier: maxRawIdentifier(raw, installments),
-    type: installments ? 'installments' : 'normal',
+    type: installments || (!completed && maxInstallmentPlan(raw)) ? 'installments' : 'normal',
     date: purchaseDate,
     processedDate: completed ? paymentDate : null,
     transactionDate: purchaseDate,

@@ -64,6 +64,30 @@ export function creditTransactionAmountData(tx={}){
   return {amount:0,rawAmount:null,currency:chargedCurrency||originalCurrency||'ILS',included:false,estimated:true,source:'unknown'};
 }
 
+// An authorization is not necessarily the next monthly debit. MAX may send the
+// whole purchase as the pending amount, even before the installment plan is
+// known. Preserve the existing authorization estimate for ordinary pending
+// rows, but never use it as confirmed evidence of a threshold crossing.
+/** @param {Transaction} tx @param {string|undefined} provider */
+function pendingBillingEvidence(tx, provider) {
+  const amountData = creditTransactionAmountData(tx);
+  const installment = tx.type === 'installments' || transactionTotalParts(tx) > 1;
+  if (tx.status !== 'pending' || (!installment && provider !== 'max'))
+    return { amountData, uncertain: false };
+  const original = finite(tx.originalAmount), charged = finite(tx.chargedAmount);
+  const sameCurrency = creditBillingIsShekelCurrency(tx.originalCurrency) && creditBillingIsShekelCurrency(tx.chargedCurrency);
+  const partialCharge = sameCurrency && original !== null && charged !== null && Math.sign(original) === Math.sign(charged) && Math.abs(charged) > 0 && Math.abs(charged) < Math.abs(original);
+  if (partialCharge) return { amountData, uncertain: false };
+  if (installment) {
+    // Neither a total nor a division by the number of payments proves the next
+    // debit (rounding, fees and unequal payments exist). Keep the purchase visible.
+    /** @type {import('./credit-calculation-contracts.js').TransactionAmount} */
+    const unknown = {amount:0,rawAmount:null,currency:amountData.currency,included:false,estimated:true,source:'unknown'};
+    return {amountData:unknown,uncertain:true};
+  }
+  return {amountData,uncertain:original !== null && original !== 0 && sameCurrency && amountData.included};
+}
+
 // Day-based forecast: a successful snapshot is usable on its fetch day and the
 // next two LOCAL calendar days, matching localTodayISO/asOf (not elapsed hours).
 // Date-only legacy values already represent a calendar date; do not shift them.
@@ -253,6 +277,24 @@ function correlationKey(tx){
   return JSON.stringify([date,time,merchant,roundMoney(amount),creditBillingIsShekelCurrency(currency)?'ILS':currency]);
 }
 
+// MAX appends the ordinal to the ARN only when the installment details arrive.
+// A pending purchase may therefore have a different ID shape from installment
+// 1. Require a unique, card-scoped purchase witness; never match installment 2+
+// to an authorization or infer identity from amount/date alone.
+/** @param {Transaction} pending @param {Transaction} posted */
+function pendingFirstInstallmentMatch(pending, posted) {
+  if (pending.status !== 'pending' || posted.status !== 'completed' ||
+      transactionTotalParts(posted) <= 1 || transactionPart(posted) !== 1 ||
+      transactionPart(pending) !== 1 ||
+      (transactionTotalParts(pending) > 1 && transactionTotalParts(pending) !== transactionTotalParts(posted))) return false;
+  const purchase = transactionOriginDate(pending), merchant = String(pending.description || '').trim(), amount = finite(pending.originalAmount), currency = normalizedCurrency(pending.originalCurrency);
+  if (!purchase || purchase !== transactionOriginDate(posted) || !merchant || merchant === 'עסקת אשראי' || merchant !== String(posted.description || '').trim() || amount === null || !amount || amount !== finite(posted.originalAmount) || !currency || currency !== normalizedCurrency(posted.originalCurrency)) return false;
+  const oldId = String(pending.id || pending.identifier || ''), newId = String(posted.id || posted.identifier || ''), oldTime = transactionTime(pending.transactionTime), newTime = transactionTime(posted.transactionTime);
+  if (oldTime && newTime && oldTime !== newTime) return false;
+  if (oldId && newId) return oldId === newId || `${oldId}_1` === newId;
+  return !!oldTime && oldTime === newTime;
+}
+
 /** @type {Calculation['matchedPendingIndexes']} */
 function matchedPendingIndexes(entries){
   /** @type {Map<string,{pending:number[],final:number[]}>} */ const groups=new Map();
@@ -276,7 +318,16 @@ function matchedPendingIndexes(entries){
     group[tx.status==='pending'?'pending':'final'].push(index);
   }
   for(const group of groups.values())if(group.pending.length===1&&group.final.length===1){
-    const [index]=group.pending;if(index!==undefined)matched.add(index);
+    const [index]=group.pending,[finalIndex]=group.final;if(index!==undefined)matched.add(index);if(finalIndex!==undefined)consumedFinal.add(finalIndex);
+  }
+  const pending = entries.map(({tx},index)=>({tx,index})).filter(({tx,index})=>tx?.status==='pending'&&!matched.has(index));
+  const posted = entries.map(({tx},index)=>({tx,index})).filter(({tx,index})=>tx?.status==='completed'&&!consumedFinal.has(index)&&transactionTotalParts(tx)>1&&transactionPart(tx)===1);
+  for (const old of pending) {
+    const matches = posted.filter(next=>old.tx&&next.tx&&pendingFirstInstallmentMatch(old.tx,next.tx));
+    const match = matches.length===1 ? matches[0] : undefined;
+    if (match && !consumedFinal.has(match.index) && pending.filter(other=>other.tx&&match.tx&&pendingFirstInstallmentMatch(other.tx,match.tx)).length===1) {
+      matched.add(old.index);consumedFinal.add(match.index);
+    }
   }
   return matched;
 }
@@ -350,17 +401,18 @@ function synchronizedRows(state, asOf, includeHidden) {
                 const projection = pending ? creditPendingBillingDateData(account, tx, asOf) : creditFinalizedBillingDateData(account, tx, entry.billingMonthHint),
                       date = projection.date,
                       role = creditCardAccountForDateData(mapping, profile.defaultAccount, date),
-                      amountData = creditTransactionAmountData(tx),
+                      billingEvidence = pendingBillingEvidence(tx, profile.provider),
+                      amountData = billingEvidence.amountData,
                       freshEnough = !pending || pendingFresh,
                       includedInIlsTotal = !!date && amountData.included && freshEnough && !placementAmbiguous,
                       amount = includedInIlsTotal ? amountData.amount : 0,
                       identity = transactionIdentity(profile, account, tx, ordinal, date, amountData),
-                      coverageIncomplete = placementAmbiguous || entry.coverageIncomplete === true || (pending && !pendingFresh),
-                      coverageStatus = placementAmbiguous?'ambiguous_credit_placement':entry.coverageStatus || (pending && !pendingFresh ? String(account.pendingStatus || 'missing') : '');
+                      coverageIncomplete = placementAmbiguous || entry.coverageIncomplete === true || (pending && !pendingFresh) || billingEvidence.uncertain,
+                      coverageStatus = placementAmbiguous?'ambiguous_credit_placement':entry.coverageStatus || (pending && !pendingFresh ? String(account.pendingStatus || 'missing') : billingEvidence.uncertain ? 'pending_billing_amount_unverified' : '');
                 const original = finite(tx?.originalAmount),
                       foreignCurrency = tx?.foreignTransaction === true || (!!normalizedCurrency(tx?.originalCurrency) && !creditBillingIsShekelCurrency(tx.originalCurrency)) || (!!normalizedCurrency(tx?.chargedCurrency) && !creditBillingIsShekelCurrency(tx.chargedCurrency)),
-                      part = pending ? 1 : transactionPart(tx),
-                      totalParts = pending ? 1 : transactionTotalParts(tx),
+                      part = transactionPart(tx),
+                      totalParts = transactionTotalParts(tx),
                       source = placementAmbiguous ? 'credit_unknown' : pending ? 'credit_pending' : amountData.included ? 'credit_sync' : amountData.source === 'foreign_only' ? 'credit_foreign' : 'credit_unknown',
                       amountStatus = placementAmbiguous ? 'unknown_amount' : amountData.included ? 'known_ils' : amountData.source === 'foreign_only' ? 'foreign_unconverted' : 'unknown_amount';
                 rows.push({
@@ -399,6 +451,7 @@ function synchronizedRows(state, asOf, includeHidden) {
                     billingDateConfidence: projection.confidence,
                     includedInIlsTotal,
                     amountEstimated: amountData.estimated || pending,
+                    ...(billingEvidence.uncertain ? {billingAmountUncertain:true} : {}),
                     amountSource: amountData.source,
                     amountStatus,
                     unconverted: amountStatus === 'foreign_unconverted',
