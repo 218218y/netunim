@@ -1,0 +1,26 @@
+{
+  "extractMaxTransactionCandidates": {
+    "before": "0fa3ac03875f6e41d03004542e6eea90e22f8b73a09241a745a70c5add80691a",
+    "after": "b6e6153e96a1abdb908971674409cb51dd9c2a39941ace5d5c14f1f5f940a514"
+  },
+  "maxCandidateAudit": {
+    "before": "f3e7ed77d93c259c5f85b5efd8e7badf4d86237f4314d0628b2eef38e1ae232e",
+    "after": "9bb0caf34865ce920869b67d4c8413efc7a67d75126e4a1f2473c8ead88efed1"
+  },
+  "maxDiagnosticNumber": {
+    "before": null,
+    "after": "34422572fa143de65988ddfdd17445b7e718f90b06f6398d1064fd103df29cbd"
+  },
+  "maxInstallmentPlan": {
+    "before": null,
+    "after": "61150ecdb21c1b3defaff872cda6c8682319b90bbb4e19a757d10ea6a5213feb"
+  },
+  "maxInstallments": {
+    "before": "3a70e5ef36d8b976fca8e90f574b26ae190dc04e1b8da4fb51b3683a67520682",
+    "after": "cb7039303fb3283fb55430e9889b6cac106ec0157b02eedb076a3e50e99069f4"
+  },
+  "normalizeMaxRawTransaction": {
+    "before": "7731c8fe959ee0aafcc532163ba3d97a927c4ac0597176691319b1126cdd67e8",
+    "after": "3ca91055f6511df7f80bbdb36d41d202526a6b354c928731a75170de92e4dc3e"
+  }
+}

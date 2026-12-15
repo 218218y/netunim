@@ -71,7 +71,7 @@ test('custom dates do not age pending issuer data or reconcile against future ba
   const state=fixture();state.creditSync={profiles:[{profileId:'p',provider:'max',accounts:[{accountNumber:'1234',balanceDate:'2026-09-15',pendingStatus:'success',pendingFetchedAt:'2026-09-14',txns:[{id:'pending',status:'pending',transactionDate:'2026-09-14',chargedAmount:-125,chargedCurrency:'ILS'}]}]}]};
   state.creditSync.cardMappings={'p:1234':{included:true,account:'עסקי'}};
   state.bank.feed.transactions=[debit('MAX',125,'2026-09-15')];
-  const flow=calculate(state,'עסקי','2026-09-14',{targetDate:'2026-12-08'});assert.equal(flow.credit,125);assert.equal(flow.forecastIncomplete,false);
+  const flow=calculate(state,'עסקי','2026-09-14',{targetDate:'2026-12-08'});assert.equal(flow.credit,125);assert.equal(flow.forecastIncomplete,true);assert.equal(flow.creditRows[0].pendingFresh,true);assert.equal(flow.creditRows[0].billingAmountUncertain,true);
 });
 test('invalid or historical custom dates fail explicitly and same-day forecasts are supported',()=>{
   const state=fixture();

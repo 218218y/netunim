@@ -67,7 +67,7 @@ export function creditTransactionAmountData(tx={}){
 // An authorization is not necessarily the next monthly debit. MAX may send the
 // whole purchase as the pending amount, even before the installment plan is
 // known. Preserve the existing authorization estimate for ordinary pending
-// rows, but never use it as confirmed evidence of a threshold crossing.
+// rows, explicitly marking it as an unverified contribution to the warning.
 /** @param {Transaction} tx @param {string|undefined} provider */
 function pendingBillingEvidence(tx, provider) {
   const amountData = creditTransactionAmountData(tx);
@@ -77,7 +77,7 @@ function pendingBillingEvidence(tx, provider) {
   const original = finite(tx.originalAmount), charged = finite(tx.chargedAmount);
   const sameCurrency = creditBillingIsShekelCurrency(tx.originalCurrency) && creditBillingIsShekelCurrency(tx.chargedCurrency);
   const partialCharge = sameCurrency && original !== null && charged !== null && Math.sign(original) === Math.sign(charged) && Math.abs(charged) > 0 && Math.abs(charged) < Math.abs(original);
-  if (partialCharge) return { amountData, uncertain: false };
+  if (partialCharge) return { amountData, uncertain: !installment && provider === 'max' };
   if (installment) {
     // Neither a total nor a division by the number of payments proves the next
     // debit (rounding, fees and unequal payments exist). Keep the purchase visible.
@@ -85,7 +85,7 @@ function pendingBillingEvidence(tx, provider) {
     const unknown = {amount:0,rawAmount:null,currency:amountData.currency,included:false,estimated:true,source:'unknown'};
     return {amountData:unknown,uncertain:true};
   }
-  return {amountData,uncertain:original !== null && original !== 0 && sameCurrency && amountData.included};
+  return {amountData,uncertain:amountData.included && amountData.amount !== 0};
 }
 
 // Day-based forecast: a successful snapshot is usable on its fetch day and the
@@ -451,7 +451,7 @@ function synchronizedRows(state, asOf, includeHidden) {
                     billingDateConfidence: projection.confidence,
                     includedInIlsTotal,
                     amountEstimated: amountData.estimated || pending,
-                    ...(billingEvidence.uncertain ? {billingAmountUncertain:true} : {}),
+                    ...(billingEvidence.uncertain ? {billingAmountUncertain:true,...(tx.type==='installments'||totalParts>1?{installmentPlanKnown:true}:{})} : {}),
                     amountSource: amountData.source,
                     amountStatus,
                     unconverted: amountStatus === 'foreign_unconverted',

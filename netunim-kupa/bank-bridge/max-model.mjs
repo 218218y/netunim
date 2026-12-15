@@ -77,8 +77,15 @@ function maxInstallments(raw = {}) {
  * amountLeft: the supplied diagnostics do not establish their semantics.
  * @param {ProviderRecord} raw */
 function maxInstallmentPlan(raw) {
-  const name = String(raw.planName || '').trim();
-  return [2, 3].includes(Number(raw.planTypeId)) || /תשלומים|קרדיט|פריסת העסקה הדחויה/.test(name);
+  const name = String(raw.planName || '').trim(), comments = String(raw.comments || '').trim();
+  // A standalone issuer comment can identify a plan before the ordinal is
+  // published. Do not turn a count, an arbitrary date or a marketing offer
+  // into an installment ordinal or a monthly amount.
+  const count = Number(/^(?:עסקה\s+)?(?:ב[־-]?\s*)?(\d+)\s+תשלומים$/.exec(comments)?.[1]);
+  if (/תשלומים|קרדיט|פריסת העסקה הדחויה/.test(name) || comments === 'תשלומים' || Number.isSafeInteger(count) && count > 1) return true;
+  // An explicit regular-plan label contradicting a numeric installment code
+  // is not sufficient to omit the purchase from the risk estimate.
+  return name !== 'רגילה' && [2, 3].includes(Number(raw.planTypeId));
 }
 
 /** @param {ProviderRecord} [raw] */
@@ -242,7 +249,7 @@ function maxCandidateAudit(item) {
     paymentDate: maxProviderDate(raw.paymentDate),
     merchantName: text(raw.merchantName || raw.businessName, 180),
     planName: text(raw.planName, 120),
-    planTypeId: Number.isFinite(Number(raw.planTypeId)) ? Math.trunc(Number(raw.planTypeId)) : null,
+    planTypeId: maxDiagnosticNumber(raw.planTypeId),
     categoryId: Number.isFinite(Number(raw.categoryId)) ? Math.trunc(Number(raw.categoryId)) : null,
     originalAmount: maxNumber(raw.originalAmount),
     originalCurrency: maxChargedCurrency(raw.originalCurrency) || text(raw.originalCurrency, 12),
@@ -258,6 +265,11 @@ function maxCandidateAudit(item) {
     installments: maxInstallments(raw),
     originalTerm: maxDiagnosticNumber(deal?.originalTerm),
     amountLeft: maxDiagnosticNumber(deal?.amountLeft),
+    dealPlan: maxDiagnosticNumber(deal?.plan),
+    dealTransactionType: maxDiagnosticNumber(deal?.transactionType),
+    dealPurchaseAmount: maxDiagnosticNumber(deal?.purchaseAmount),
+    dealAmount: maxDiagnosticNumber(deal?.amount),
+    dealAmountIls: maxDiagnosticNumber(deal?.amountIls),
   };
 }
 

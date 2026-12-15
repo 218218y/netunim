@@ -1,4 +1,3 @@
-import {cashflowNotificationData} from '../../shared/cashflow-notification.js';
 import {kupaAccountCashflowData} from './readout.js';
 import {bankChequeTransitionNeedsReview} from '../../shared/bank-transaction-order.js';
 import {readBankMoney} from '../../shared/bank-money-value.js';
@@ -212,7 +211,7 @@ export function bankWarningItems(bank){
 
 export function cashflowWarningItems(kupa){
   if(!kupa||typeof kupa!=='object')return [];
-  const rows=['עסקי','ביתי'].map(account=>cashflowNotificationData(kupaAccountCashflowData(kupa,account),kupa.cashflowSettings));
+  const rows=['עסקי','ביתי'].map(account=>kupaAccountCashflowData(kupa,account).breach);
   return rows.filter(row=>row.active).map(row=>({
     id:`cashflow:${row.account}`,
     kind:'cashflow',
@@ -222,5 +221,6 @@ export function cashflowWarningItems(kupa){
     breachDate:row.breachDate,
     daysUntilBreach:row.daysUntilBreach,
     reason:row.reason,
+    ...(row.unverifiedCreditCount?{unverifiedCreditCount:row.unverifiedCreditCount,projectedWithoutUnverifiedCredit:row.projectedWithoutUnverifiedCredit,breachDependsOnUnverifiedCredit:row.breachDependsOnUnverifiedCredit,projectedExcludesUnverifiedCredit:row.projectedExcludesUnverifiedCredit,confirmedBreach:row.confirmedBreach}:{}),
   }));
 }

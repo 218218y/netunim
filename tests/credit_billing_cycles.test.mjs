@@ -208,7 +208,7 @@ test('a settled card cycle rolls any surviving pending authorization into the ne
   assert.equal(ordersUpcoming.date,'2026-10-10');assert.equal(ordersUpcoming.amount,1200,'Orders live upcoming charge uses the same bank-reconciled cycle as its dashboard and forecast');
   posted.expenses=[{id:'sep-after-settlement',active:true,recurring:false,account:'עסקי',date:'2026-09-12',amount:50},{id:'oct-after-settlement',active:true,recurring:false,account:'עסקי',date:'2026-10-05',amount:60}];
   const longTerm=bankLongTermPositionData(posted,'2026-09-10');
-  assert.equal(longTerm.credit,1200);assert.equal(longTerm.targetMonth,'2026-09');assert.equal(longTerm.expenses,50);assert.equal(longTerm.forecastIncomplete,false,'Kupa long-term balance keeps its all-future meaning and uses the account expense horizon without counting the settled September credit cycle again');
+  assert.equal(longTerm.credit,1200);assert.equal(longTerm.targetMonth,'2026-09');assert.equal(longTerm.expenses,50);assert.equal(longTerm.forecastIncomplete,true,'the future pending MAX authorization is still unverified after the prior cycle settles');assert.equal(rolled.billingAmountUncertain,true);
   const kupaDetail=creditMonthlyDetailData(posted,'2026-09-10').months,ordersDetail=ordersDetailMonths(posted,{asOf:'2026-09-10'});
   assert.equal(kupaDetail.find(month=>month.key==='2026-09').items.some(row=>row.status==='pending'),false);assert.equal(kupaDetail.find(month=>month.key==='2026-10').items.some(row=>row.status==='pending'),true);
   assert.equal(ordersDetail.find(month=>month.key==='2026-09').items.some(row=>row.status==='pending'),false);assert.equal(ordersDetail.find(month=>month.key==='2026-10').items.some(row=>row.status==='pending'),true,'Orders detail uses the same reconciled pending-cycle assignment as its forecast');
@@ -316,7 +316,7 @@ test('bank settlement closes an unknown-amount or FX cycle, but absence of bank 
     assert.equal(unposted.targetDate,'2026-09-15');assert.equal(unposted.credit,100);assert.equal(unposted.forecastIncomplete,true);
     state.bank.feed.transactions=[{date:'2026-09-10',amount:-1000,description:'MAX'}];
     const posted=kupaCashflow(state,'עסקי','2026-09-10');
-    assert.equal(posted.targetDate,'2026-10-15');assert.equal(posted.credit,1200);assert.equal(posted.projected,8800);assert.equal(posted.forecastIncomplete,false);
+    assert.equal(posted.targetDate,'2026-10-15');assert.equal(posted.credit,1200);assert.equal(posted.projected,8800);assert.equal(posted.forecastIncomplete,true);assert.equal(posted.incompleteCreditRows.length,1);assert.equal(posted.incompleteCreditRows[0].billingAmountUncertain,true);
     assert.equal(posted.creditRows.some(row=>row.date==='2026-09-10'),false);
     assert.deepEqual(posted,ordersCashflow(state,'עסקי','2026-09-10'));
   }
@@ -613,7 +613,7 @@ test('bank proof closes a pending-only shell without counting its amount as a fi
     const state=pendingShellState({future,accountRole,description}),before=structuredClone(state);
     const result=kupaCashflow(state,accountRole,'2026-09-10'),pending=kupaReconciledCreditRowsData(state,accountRole,'2026-09-10').find(row=>row.status==='pending');
     assert.equal(result.credit,future?1200:0);assert.equal(result.projected,future?7800:9000);
-    assert.equal(result.forecastIncomplete,!future);assert.equal(result.expiredSettlementWarnings.length,0);
+    assert.equal(result.forecastIncomplete,true);assert.equal(pending.billingAmountUncertain,true);assert.equal(result.expiredSettlementWarnings.length,0);
     assert.equal(pending.date,future?'2026-10-10':'');
     assert.equal(pending.chargeDateSource,future?'bank_settlement_next_known_cycle':'unassigned_after_bank_settlement');
     assert.equal(result.incompleteCreditRows.some(row=>row.settlementShell),false,'internal shells never become phantom missing transactions');
@@ -641,7 +641,7 @@ test('pending-only settlement requires strong posted bank evidence, never an equ
     const state=pendingShellState();Object.assign(state.bank.feed.transactions[0],patch);
     const result=kupaCashflow(state,'עסקי','2026-09-10');
     assert.equal(result.targetDate,'2026-09-15',JSON.stringify(patch));assert.equal(result.credit,100);assert.equal(result.projected,8900);
-    assert.equal(result.incompleteCreditRows.length,0,'a rejected shell does not make the pending forecast artificially incomplete');
+    assert.equal(result.incompleteCreditRows.length,1,'only the pending unverified charge remains incomplete, not the rejected shell');assert.equal(result.incompleteCreditRows[0].billingAmountUncertain,true);assert.equal(result.incompleteCreditRows[0].settlementShell,undefined);
   }
   const noProof=pendingShellState();noProof.creditSync.profiles[0].accounts[0].balanceDate='';
   assert.equal(kupaReconciledCreditRowsData(noProof,'עסקי','2026-09-10').find(row=>row.status==='pending').chargeDateSource,'known_future_cycle','no current due date is manufactured from the bank row');

@@ -128,6 +128,13 @@ test('credit provider methods, normalization, wire constants and fallback policy
   for(const [name,{before,after}] of Object.entries(upstreamPolicies)){
     assert.equal(reviewed[name]??null,before,name);reviewed[name]=after;
   }
+  // Pending MAX plan evidence and bounded diagnostic observations are the only
+  // newly reviewed declarations. Do not change the historical baseline.
+  const pendingPolicies=JSON.parse(fs.readFileSync(new URL('./fixtures/max-pending-installment-policies.json',import.meta.url),'utf8'));
+  assert.deepEqual(Object.keys(pendingPolicies).sort(),['extractMaxTransactionCandidates','maxCandidateAudit','maxDiagnosticNumber','maxInstallmentPlan','maxInstallments','normalizeMaxRawTransaction'].sort());
+  for(const [name,{before,after}] of Object.entries(pendingPolicies)){
+    assert.equal(reviewed[name]??null,before,name);reviewed[name]=after;
+  }
   assert.deepEqual(creditAdapterPolicyHashes(sources()).policies,reviewed);
   assert.equal(Object.keys(fixture.policies).length, 118);
 });

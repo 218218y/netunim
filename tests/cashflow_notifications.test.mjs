@@ -44,3 +44,23 @@ test('automatic startup warning searches the full monthly window without changin
   assert.equal(cashflowWarningItems(state).length,1);
   assert.equal(kupaAccountCashflowData(state,'עסקי',today).projected,before);
 });
+
+
+test('first conditional breach warns even when a confirmed breach occurs later',()=>{
+  const cashflow={account:'עסקי',balance:1000,creditRows:[{date:'2026-09-15',amount:1100,billingAmountUncertain:true}],expenseRows:[{dueDate:'2026-09-20',amount:1200}]};
+  const alert=cashflowNotificationData(cashflow,{},'2026-09-11');
+  assert.equal(alert.active,true);assert.equal(alert.breachDate,'2026-09-15');assert.equal(alert.projected,-100);assert.equal(alert.projectedWithoutUnverifiedCredit,1000);assert.equal(alert.breachDependsOnUnverifiedCredit,true);assert.deepEqual(alert.confirmedBreach,{date:'2026-09-20',projected:-200});
+});
+
+test('unverified credits are date-scoped and never let a pending refund mask a real breach',()=>{
+  const cashflow={account:'עסקי',balance:1000,creditRows:[{date:'2026-09-15',amount:-500,billingAmountUncertain:true},{date:'2026-09-21',amount:500,billingAmountUncertain:true}],expenseRows:[{dueDate:'2026-09-15',amount:1200}]};
+  const alert=cashflowNotificationData(cashflow,{},'2026-09-11');
+  assert.equal(alert.active,true);assert.equal(alert.projected,-200);assert.equal(alert.projectedExcludesUnverifiedCredit,true);assert.equal(alert.breachDependsOnUnverifiedCredit,false);assert.equal(alert.unverifiedCreditCount,1);
+});
+
+test('a conditional debit can cross a positive configured threshold; same-day deposits still offset it',()=>{
+  const cashflow={account:'ביתי',balance:1000,creditRows:[{date:'2026-09-15',amount:600,billingAmountUncertain:true}]};
+  const alert=cashflowNotificationData(cashflow,{homeMinimum:500},'2026-09-11');
+  assert.equal(alert.active,true);assert.equal(alert.reason,'minimum');assert.equal(alert.breachDependsOnUnverifiedCredit,true);
+  cashflow.checkRows=[{dueDate:'2026-09-15',amount:150}];assert.equal(cashflowNotificationData(cashflow,{homeMinimum:500},'2026-09-11').active,false);
+});
