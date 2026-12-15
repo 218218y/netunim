@@ -629,10 +629,8 @@ class BrowserSession:
         result = subprocess.run(
             ['node', str(ROOT / 'tests/module_probe.cjs')],
             input=json.dumps(payload), capture_output=True, text=True, encoding='utf-8',
-            cwd=ROOT,
+            cwd=ROOT, check=True,
         )
-        if result.returncode != 0:
-            raise RuntimeError(f"Module probe {payload['mode']} failed (exit {result.returncode}):\n{result.stderr.strip()}")
         return json.loads(result.stdout)
 
     def _start_server(self):
