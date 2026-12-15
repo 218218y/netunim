@@ -43,6 +43,8 @@ export function hapoalimChequeTransactionKind(txn) {
   // Hebrew names such as "זרצקי" contain the letters צק and previously caused false positives.
   const text = depositDescriptionToken(txn?.activityDescription);
   if (!text) return '';
+  if (/^הצ\.?\s*(?:שיק|צ'?ק)\s+חוזר(?:\s*[\-–—־]\s*|\s+)נט$/u.test(text)) return 'returned_credit';
+  if (/^הפק(?:דת|דה)?\.?\s*(?:שיק(?:ים)?|צ'?ק(?:ים)?|המחא(?:ה|ות))\s+חוזר(?:ים)?$/u.test(text)) return 'returned_credit';
   if (
     /(?:^|[\s.,;:()\-/])(?:הפק(?:דה|דת)?\.?\s*(?:שיק|שיקים|צ'?ק|צ'?קים)|הפק\.?\s*(?:שיק|שיקים|צ'?ק|צ'?קים))(?:$|[\s.,;:()\-/])/.test(
       text
@@ -56,7 +58,6 @@ export function hapoalimChequeTransactionKind(txn) {
     /^(?:returned|return)\s+(?:check|cheque)s?(?:$|[\s.:,;()\-–—])/i.test(text)
   )
     return 'returned';
-  if (/^הצ\.?\s*(?:שיק|צ'?ק)\s+חוזר(?:\s*[\-–—־]\s*|\s+)נט$/u.test(text)) return 'returned_credit';
   return '';
 }
 

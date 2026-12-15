@@ -319,6 +319,10 @@
     {
       "version": "20261211030000",
       "name": "credit_purchase_time_enrichment"
+    },
+    {
+      "version": "20261215100000",
+      "name": "check_bank_redeposit_cycles"
     }
   ]
 }

@@ -260,6 +260,9 @@ assert.equal(hapoalimChequeTransactionKind({activityDescription:'זיכוי מד
 assert.equal(hapoalimChequeTransactionKind({activityDescription:'העברה נכנסת'}),'','ordinary transfers do not trigger extra cheque-detail requests');
 assert.equal(hapoalimChequeTransactionKind({activityDescription:'החזרת שיק'}),'returned','returned cheque is classified for identity enrichment without becoming a deposit');
 assert.equal(hapoalimChequeTransactionKind({activityDescription:'הצ שיק חוזר-נט'}),'returned_credit','Hapoalim returned-cheque credit is classified separately from deposits');
+for(const description of ['הפקדת שיק חוזר','הפקדת שיקים חוזרים','הפק.צ׳ק חוזר','הצ. שיק חוזר – נט'])assert.equal(hapoalimChequeTransactionKind({activityDescription:description}),'returned_credit',description);
+assert.equal(hapoalimChequeTransactionKind({activityDescription:'הפקדת שיק'}),'deposit');
+assert.notEqual(hapoalimChequeTransactionKind({activityDescription:'עמלת הפקדת שיק חוזר'}),'returned_credit','a fee is not a new deposit cycle');
 
 const calPermissionTxn={
   eventActivityTypeCode:2,activityTypeCode:515,textCode:803,activityDescription:'כרטיסי אשראי ל',englishActionDesc:'VISA',
@@ -332,6 +335,12 @@ assert.equal(returnedChequeCredit.bankReference,'286020666','returned-cheque cre
 assert.deepEqual(returnedChequeCredit.checkDetails.checkItems.map(x=>[x.bankNumber,x.branchNumber,x.accountNumber,x.checkNumber,x.amount]),[['52','183','105012322','4463454',830]],'returned-cheque credit takes cheque identity from the dedicated bank details response, not from the unrelated top-level transaction reference or contra account');
 const returnedCreditWithoutDetailReference=normalizeHapoalimTransaction({referenceNumber:286020666,eventDate:'20260913',valueDate:'20260913',eventAmount:830,eventActivityTypeCode:1,activityDescription:'הצ שיק חוזר-נט',serialNumber:83,currentBalance:101432.34,netunimAdditionalDetails:{checkCount:1,checkNumbers:[],checkItems:[{bankNumber:'52',branchNumber:'183',accountNumber:'105012322',checkNumber:'',amount:830}]}});
 assert.equal(returnedCreditWithoutDetailReference.checkDetails.checkItems[0].checkNumber,'','returned-cheque credit never copies its top-level transaction reference into the cheque-number field when the bank detail response did not prove the cheque reference');
+const redepositWording=normalizeHapoalimTransaction({referenceNumber:9000001,eventDate:'20261214',valueDate:'20261214',eventAmount:1000,eventActivityTypeCode:1,activityTypeCode:272,textCode:637,activityDescription:'הפקדת שיק חוזר',serialNumber:84,netunimAdditionalDetails:{checkCount:1,checkNumbers:['700001'],checkItems:[{bankNumber:'12',branchNumber:'100',accountNumber:'654321',checkNumber:'700001',amount:1000}]}});
+assert.equal(redepositWording.checkDetails.kind,'returned_credit');
+assert.equal(redepositWording.cheque,false,'a redeposit is not a new payment');
+assert.equal(redepositWording.bankReference,'9000001');
+assert.equal(redepositWording.amount,1000);
+assert.equal(redepositWording.checkDetails.checkItems[0].checkNumber,'700001');
 const inbound=normalizeHapoalimTransaction(rawInbound),outbound=normalizeHapoalimTransaction(rawOutbound),cheque=normalizeHapoalimTransaction(rawCheque);
 assert.equal(inbound.amount,250,'incoming Hapoalim transaction is positive');
 assert.equal(outbound.amount,-80,'outgoing Hapoalim transaction is negative');

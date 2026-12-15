@@ -21,9 +21,9 @@ def run(db):
         return dict(id=id,name=id,amount=amount,checkNumber=number,dueDate='2026-08-02',account='עסקי',status='בקופה',**extra)
     def item(number, amount, account='12345'):
         return dict(checkNumber=number,amount=amount,bankNumber='12',branchNumber='100',accountNumber=account)
-    def tx(key, amount, items=None, day='2026-08-02', description='הפק.שיק בסלולר', status='completed', reference=''):
+    def tx(key, amount, items=None, day='2026-08-02', description='הפק.שיק בסלולר', status='completed', reference='', processed=None):
         details={} if items is None else dict(checkItems=items,checkNumbers=[x['checkNumber'] for x in items if x['checkNumber']],checkCount=len(items))
-        return db.sql("insert into public.bank_transactions(owner_id,account_key,account_role,merge_key,amount,description,transaction_date,processed_date,status,presence_state,check_details,bank_reference) values("+quote(OWNER)+",'item-tests','business',"+quote(key)+","+str(amount)+","+quote(description)+","+quote(day)+","+quote(day)+","+quote(status)+",'present',"+quote(json.dumps(details))+","+quote(reference)+") returning id").strip()
+        return db.sql("insert into public.bank_transactions(owner_id,account_key,account_role,merge_key,amount,description,transaction_date,processed_date,status,presence_state,check_details,bank_reference) values("+quote(OWNER)+",'item-tests','business',"+quote(key)+","+str(amount)+","+quote(description)+","+quote(day)+","+quote(processed or day)+","+quote(status)+",'present',"+quote(json.dumps(details))+","+quote(reference)+") returning id").strip()
     def snapshot(day='2026-08-02', fresh=True, coverage_from='2026-07-01', role='business'):
         nonlocal serial
         serial+=1
@@ -315,6 +315,96 @@ commit""")
     assert checks()[0]['status']=='נפרע','An old return must not be applied to the new deposit cycle'
     db.sql("update public.bank_transactions set presence_state='missing' where id="+second);snapshot('2026-08-11')
     assert checks()[0]['bankMatch']['phase']=='missing' and checks()[0]['status']!='נפרע'
+
+    # Hapoalim's explicit redeposit description is a new movement, not new money
+    # from a different cheque. A changed reference and earlier return value date
+    # must not disturb the printed identity or the independent settlement clock.
+    for label in ['הפקדת שיק חוזר','הפקדת שיקים חוזרים','הפק.צ׳ק חוזר','הצ. שיק חוזר – נט']:
+        assert db.sql('select netunim_internal.check_bank_kind('+quote(label)+')').strip()=='redeposit'
+    assert db.sql("select netunim_internal.check_bank_kind('הפק.שיק בסלולר')").strip()=='deposit'
+    assert db.sql("select netunim_internal.check_bank_kind('עמלת הפקדת שיק חוזר') is null").strip()=='t'
+    for together in [False,True]:
+        reset([check('Redeposit',1000,'700001')])
+        identity=item('700001',1000)
+        if together:
+            # Archive IDs deliberately do not follow the banking dates.
+            second=tx('re-presented',1000,[identity],day='2026-08-04',description='הפקדת שיק חוזר',reference='9000001')
+            returned=tx('returned',-1000,[identity],day='2026-08-03',processed='2026-08-02',description='החזרת שיק',reference='700001')
+            original=tx('original',1000,[identity],reference='700001')
+        else:
+            original=tx('original',1000,[identity],reference='700001');snapshot()
+            returned=tx('returned',-1000,[identity],day='2026-08-03',processed='2026-08-02',description='החזרת שיק',reference='700001');snapshot('2026-08-03')
+            assert checks()[0]['status']=='חזר'
+            second=tx('re-presented',1000,[identity],day='2026-08-04',description='הפקדת שיק חוזר',reference='9000001')
+        snapshot('2026-08-04')
+        c=checks()[0];m=c['bankMatch']
+        assert c['status']=='הופקד - במעקב' and m['phase']=='deposited' and m['transactionId']==int(second),c
+        assert m['autoConfirmed'] is True and not m.get('warning') and m['matchMethod']=='number',m
+        assert m['bankItem']==identity and c['depositDate']=='2026-08-04' and m['completedSeenDate']=='2026-08-04'
+        assert 'returnTransactionId' not in m and 'settledEvidenceDate' not in m and not c.get('clearedDate')
+        assert any(h['phase']=='returned' and h['transactionId']==int(original) and h['returnTransactionId']==int(returned) for h in c['bankHistory']),c
+        assert int(db.sql('select count(*) from netunim_internal.check_bank_claims where transaction_id in ('+original+','+second+')').strip())==2
+        before=checks();snapshot('2026-08-04');assert checks()==before,'Fresh repetition must not duplicate events or claims'
+        snapshot('2026-08-07');assert checks()[0]['status']=='הופקד - במעקב','Never reuse maturity from the first deposit'
+        snapshot('2026-08-10');assert checks()[0]['status']=='נפרע','The new deposit may mature independently'
+
+    # If the same returned item is presented twice with a separate proven debit
+    # between the credits, reconcile all of those cycles in chronological order.
+    reset([check('Repeated cycles',1000,'700002')])
+    identity=item('700002',1000)
+    final=tx('third',1000,[identity],day='2026-08-06',description='הפקדת שיק חוזר',reference='9000003')
+    tx('second-return',-1000,[identity],day='2026-08-05',description='החזרת שיק')
+    middle=tx('second',1000,[identity],day='2026-08-04',description='הצ שיק חוזר-נט',reference='9000002')
+    tx('first-return',-1000,[identity],day='2026-08-03',description='החזרת שיק')
+    original=tx('first',1000,[identity],reference='700002')
+    snapshot('2026-08-06')
+    c=checks()[0]
+    assert c['status']=='הופקד - במעקב' and c['bankMatch']['transactionId']==int(final) and c['bankMatch']['autoConfirmed'],c
+    assert [h['transactionId'] for h in c['bankHistory'] if h['phase']=='returned']==[int(original),int(middle)],c
+    assert int(db.sql('select count(*) from netunim_internal.check_bank_claims').strip())==3
+
+    # A prior bank item can prove continuity even when the local check number
+    # was never entered. The existing manual-confirmation policy still applies.
+    reset([check('Blank local number',1000)])
+    identity=item('700006',1000)
+    tx('original',1000,[identity]);snapshot()
+    tx('returned',-1000,[identity],day='2026-08-03',description='החזרת שיק');snapshot('2026-08-03')
+    assert checks()[0]['status']=='חזר'
+    second=tx('re-presented',1000,[identity],day='2026-08-04',description='הפקדת שיק חוזר');snapshot('2026-08-04')
+    c=checks()[0]
+    assert c['status']=='הופקד - במעקב' and c['bankMatch']['transactionId']==int(second) and not c['bankMatch']['autoConfirmed'],c
+
+    # A pending redeposit can be tracked but cannot borrow the old clearing date.
+    reset([check('Pending redeposit',1000,'700007')])
+    identity=item('700007',1000)
+    tx('original',1000,[identity]);snapshot()
+    tx('returned',-1000,[identity],day='2026-08-03',description='החזרת שיק');snapshot('2026-08-03')
+    second=tx('re-presented',1000,[identity],day='2026-08-04',description='הפקדת שיק חוזר',status='pending');snapshot('2026-08-04')
+    assert checks()[0]['bankMatch']['transactionId']==int(second) and checks()[0]['bankMatch']['provisional'] is True
+    snapshot('2026-08-10');assert checks()[0]['status']=='הופקד - במעקב'
+    db.sql("update public.bank_transactions set status='completed' where id="+second);snapshot('2026-08-10')
+    assert checks()[0]['status']=='הופקד - במעקב' and checks()[0]['bankMatch']['completedSeenDate']=='2026-08-10'
+
+    # Never replace proven return evidence on incomplete or contradictory detail,
+    # a second indistinguishable credit, or a same-day return without chronology.
+    for unsafe in ['wrong_account','wrong_number','wrong_amount','missing_routing','missing_items','competing','same_day']:
+        reset([check('Unsafe',1000,'700003')])
+        identity=item('700003',1000)
+        original=tx('original',1000,[identity]);snapshot()
+        returned=tx('returned',-1000,[identity],day='2026-08-03',description='החזרת שיק');snapshot('2026-08-03')
+        bad=dict(identity);amount=1000;day='2026-08-04';items=[bad]
+        if unsafe=='wrong_account':bad['accountNumber']='99999'
+        if unsafe=='wrong_number':bad['checkNumber']='700004'
+        if unsafe=='wrong_amount':amount=999;bad['amount']=amount
+        if unsafe=='missing_routing':bad['accountNumber']=''
+        if unsafe=='missing_items':items=None
+        if unsafe=='same_day':day='2026-08-03'
+        tx('unsafe',amount,items,day=day,description='הפקדת שיק חוזר',reference='9000004')
+        if unsafe=='competing':tx('other-credit',1000,[identity],day='2026-08-05',description='הפקדת שיק חוזר',reference='9000005')
+        snapshot('2026-08-05')
+        c=checks()[0]
+        assert c['status']=='חזר' and c['bankMatch']['phase']=='returned' and c['bankMatch']['returnTransactionId']==int(returned),(unsafe,c)
+        assert int(db.sql('select count(*) from netunim_internal.check_bank_claims').strip())==1,unsafe
 
     # A fully known amount-only group can be associated as a group, but equal
     # amounts cannot identify individual missing names without check numbers.
