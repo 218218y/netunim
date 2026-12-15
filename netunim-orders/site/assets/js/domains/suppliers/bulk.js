@@ -1,4 +1,3 @@
-import {supplierYearBoundaryPreview} from './year-boundary-preview.js';
 import {validSupplierYear} from './model.js';
 import {getSupplierYearDefault} from '../../state/contexts.js';
 import {esc} from '../../core/values.js';
@@ -6,7 +5,8 @@ import {$} from '../../state/constants.js';
 import {applyBulkRangeSelection} from '../../core/bulk-selection.js';
 
 // Dependencies are supplied by the composition root; this module has no startup side effects.
-export function createDomainsSuppliersBulk({supplierUi, model, renderSupplier, toast, supplierTx, supplierYearContext, modal, resequenceSupplier, moveTransactionAfter, supplierBalance, scheduleSave, closeModal, confirmDialog}){
+export function createDomainsSuppliersBulk({supplierUi, model, renderSupplier, toast, supplierTx, supplierYearContext, modal, resequenceSupplier, moveTransactionAfter, supplierBalance, scheduleSave, closeModal, confirmDialog, canOpenYearBoundary=()=>true, loadYearBoundaryPreview=()=>import('./year-boundary-preview.js')}){
+let yearBoundaryRequest=0;
 function toggleSupplierBulkMode(){supplierUi.supplierMoveTargetId=null;supplierUi.supplierBulkMode=!supplierUi.supplierBulkMode;supplierUi.supplierBulkSelected.clear();supplierUi.supplierBulkAnchorId=null;renderSupplier({scrollMode:'preserve'})}
 
 function toggleSupplierBulkRow(id,checked,shiftKey=false){if(!supplierUi.supplierBulkMode||supplierUi.supplierMoveTargetId)return;const t=model.state.transactions.find(x=>x.id===id);if(!t||t.supplierId!==supplierUi.currentSupplierId)return;supplierUi.supplierBulkAnchorId=applyBulkRangeSelection({selected:supplierUi.supplierBulkSelected,orderedIds:supplierVisibleBulkIds(),id,checked,shiftKey,anchorId:supplierUi.supplierBulkAnchorId});syncSupplierBulkUi()}
@@ -40,11 +40,22 @@ async function openSupplierMoveConfirm(afterId=''){const movingId=supplierUi.sup
 
 function executeSupplierTransactionMove(id,afterId=''){const preview=supplierMovePreview(id,afterId||null);if(!preview)return toast('לא ניתן היה למצוא את התנועה או את מיקום היעד');const t=preview.moving,year=validSupplierYear(t.yearEnd);if(year!==null)return toast(`יש להסיר קודם את סימון סוף שנה ${year} מהשורה`);if(preview.newSequence===preview.fromSequence){closeModal();return toast('זהו המיקום הנוכחי של התנועה')}const rows=supplierTx(t.supplierId),originalOrder=rows.map(row=>row.id),beforeFinal=supplierBalance(t.supplierId),fromSeq=preview.fromSequence;if(!moveTransactionAfter(t,t.supplierId,preview.afterRow?.id??null))return toast('לא ניתן היה למצוא את מיקום היעד');const afterFinal=supplierBalance(t.supplierId);if(Math.abs(afterFinal-beforeFinal)>0.01){const byId=new Map(model.state.transactions.filter(row=>row.supplierId===t.supplierId).map(row=>[row.id,row]));resequenceSupplier(t.supplierId,originalOrder.map(rowId=>byId.get(rowId)).filter(Boolean));return toast('ההעברה בוטלה: בדיקת היתרה זיהתה אי־התאמה')}t.updatedAt=new Date().toISOString();const newSeq=Number(t.sequence||0);supplierUi.supplierMoveTargetId=null;supplierUi.supplierBulkSelected.clear();supplierUi.supplierBulkAnchorId=null;closeModal();const operations=model.state.transactions.filter(row=>row.supplierId===t.supplierId).map(record=>({type:'put',collection:'transactions',id:record.id,mode:'replace',record}));scheduleSave(`תנועה ${fromSeq} הועברה למיקום ${newSeq}; היתרות חושבו מחדש`,{operations});renderSupplier({scrollMode:'preserve'});requestAnimationFrame(()=>document.querySelector(`tr[data-tx-id="${CSS.escape(String(id))}"]`)?.scrollIntoView({block:'center',behavior:'smooth'}))}
 
-function openSelectedSupplierYearBoundary(){const ids=[...supplierUi.supplierBulkSelected].filter(id=>model.state.transactions.some(t=>t.id===id&&t.supplierId===supplierUi.currentSupplierId));if(ids.length!==1)return toast('יש לבחור שורה אחת בלבד לסימון סוף שנה');openSupplierYearBoundaryModal(ids[0])}
+function selectedYearBoundaryIds(){return [...supplierUi.supplierBulkSelected].filter(id=>model.state.transactions.some(t=>t.id===id&&t.supplierId===supplierUi.currentSupplierId))}
 
-function openSupplierYearBoundaryModal(id){
-  const t=model.state.transactions.find(x=>x.id===id);
-  if(!t||t.supplierId!==supplierUi.currentSupplierId)return;
+function openSelectedSupplierYearBoundary(){const ids=selectedYearBoundaryIds();if(ids.length!==1)return toast('יש לבחור שורה אחת בלבד לסימון סוף שנה');return openSupplierYearBoundaryModal(ids[0],{requireSelection:true})}
+
+async function openSupplierYearBoundaryModal(id,{requireSelection=false}={}){
+  const request=++yearBoundaryRequest,supplierId=supplierUi.currentSupplierId;
+  if(!model.state.transactions.some(row=>row.id===id&&row.supplierId===supplierId))return;
+  const isCurrent=()=>request===yearBoundaryRequest&&supplierUi.currentSupplierId===supplierId&&canOpenYearBoundary()&&(!requireSelection||(selectedYearBoundaryIds().length===1&&selectedYearBoundaryIds()[0]===id));
+  let supplierYearBoundaryPreview;
+  try{({supplierYearBoundaryPreview}=await loadYearBoundaryPreview())}
+  catch{if(isCurrent())toast('לא ניתן לטעון את תצוגת סוף השנה. יש לנסות שוב.');return}
+  // Loading may span a navigation, a selection change or a synchronized update.
+  // Resolve the transaction and ledger from current state only after the module is ready.
+  if(!isCurrent())return;
+  const t=model.state.transactions.find(row=>row.id===id&&row.supplierId===supplierId);
+  if(!t)return;
   const ctx=supplierYearContext(t.supplierId),seq=Number(t.sequence||0),others=ctx.boundaries.filter(b=>b.id!==id);
   const prev=[...others].filter(b=>b.sequence<seq).sort((a,b)=>b.sequence-a.sequence)[0]||null;
   const next=[...others].filter(b=>b.sequence>seq).sort((a,b)=>a.sequence-b.sequence)[0]||null;

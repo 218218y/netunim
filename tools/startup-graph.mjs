@@ -5,6 +5,8 @@ import {parse} from 'acorn';
 
 // Analyze the deployed native ESM graph, not a bundler's approximation. Dynamic
 // imports and worker entrypoints remain reachable, but are not startup edges.
+// The release-gated app.js import of main.js is the required bootstrap, not
+// an optional feature; count its closure just as the browser startup audit does.
 export function auditStartup(site){
   site=path.resolve(site);
   const graph=new Map(),entry=path.join(site,'assets/app.js');
@@ -24,7 +26,7 @@ export function auditStartup(site){
     function walk(node){
       if(!node?.type)return;
       if(node.type==='ImportDeclaration'||node.type==='ExportAllDeclaration'||node.type==='ExportNamedDeclaration'&&node.source)add(node.source.value,true);
-      if(node.type==='ImportExpression')add(node.source.type==='Literal'?node.source.value:null,false);
+      if(node.type==='ImportExpression')add(node.source.type==='Literal'?node.source.value:null,file===entry&&node.source.value==='./js/main.js');
       if(node.type==='NewExpression'&&node.callee.name==='Worker'){
         const url=node.arguments[0];
         if(url?.type!=='NewExpression'||url.callee.name!=='URL')throw new Error('Worker requires a relative URL');
@@ -53,7 +55,7 @@ export function auditStartup(site){
     if(size.modules)candidates.push({from:relative(file),to:relative(edge.target),...size});
   }
   candidates.sort((a,b)=>b.sourceBytes-a.sourceBytes||a.from.localeCompare(b.from)||a.to.localeCompare(b.to));
-  return {startup:summarize(startup),reachable:summarize(reachable),candidates:candidates.slice(0,20)};
+  return {startup:summarize(startup),startupPaths:[...startup].filter(firstParty).map(relative).sort(),reachable:summarize(reachable),candidates:candidates.slice(0,20)};
 }
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){

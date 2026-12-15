@@ -45,6 +45,7 @@ export function createOrdersSuppliersRuntime({model,supplierUi,ui}){
     const bulk=createDomainsSuppliersBulk({
       supplierUi,model,renderSupplier,toast:(...args)=>uiStatus.toast(...args),
       supplierTx:selectors.supplierTx,supplierYearContext:selectors.supplierYearContext,
+      canOpenYearBoundary:()=>ui.currentView==='supplier'&&!document.getElementById('modalBackdrop')?.classList.contains('open'),
       modal:(...args)=>uiModal.modal(...args),
       resequenceSupplier:commands.resequenceSupplier,
       moveTransactionAfter:commands.moveTransactionAfter,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createDomainsSuppliersBulk } from '../netunim-orders/site/assets/js/domains/suppliers/bulk.js';
 import { supplierYearContextData, supplierViewRowsData } from '../netunim-orders/site/assets/js/domains/suppliers/model.js';
 import { supplierYearBoundaryPreview } from '../netunim-orders/site/assets/js/domains/suppliers/year-boundary-preview.js';
-import { supplierTransactionCells, supplierTransactionHeaders } from '../netunim-orders/site/assets/js/domains/suppliers/transaction-table.js';
+import { supplierTransactionCells, supplierTransactionHeaders } from '../netunim-orders/site/assets/js/domains/suppliers/view.js';
 import { money } from '../netunim-orders/site/assets/js/core/money.js';
 
 function fixture(){
@@ -66,24 +66,50 @@ test('shared cells retain editable controls only in the main ledger, and use the
     for(const cls of ['col-action','col-money','col-balance','col-invoice','col-status'])assert.ok(supplierTransactionHeaders().includes(cls));
 });
 
-test('bulk action opens read-only contextual confirmation with original year/count and save/remove controls; opening does not persist',()=>{
+test('bulk action opens read-only contextual confirmation with original year/count and save/remove controls; opening does not persist',async()=>{
     const {state}=fixture();let opened;
     const supplierUi={currentSupplierId:'S',supplierBulkSelected:new Set(['t6']),supplierYearView:'current',filterMode:'pending',searchText:'test'};
     const bulk=createDomainsSuppliersBulk({model:{state},supplierUi,supplierYearContext:id=>supplierYearContextData(state,id),modal:(...args)=>{opened=args},toast:message=>assert.fail(message),scheduleSave:()=>assert.fail('opening must not save')});
     const before=structuredClone(state);
-    bulk.openSelectedSupplierYearBoundary();
+    await bulk.openSelectedSupplierYearBoundary();
     assert.equal(opened[0],'סימון סוף שנה');
     assert.match(opened[1],/value="2025"/);assert.match(opened[1],/3 תנועות ישויכו/);
     assert.deepEqual(sequences(opened[1]),[3,4,5,6,7,8,9]);
     assert.match(opened[2],/data-action="save-supplier-year-boundary" data-click-arg0="t6"/);
     assert.doesNotMatch(opened[2],/remove-supplier-year-boundary/);
     assert.deepEqual(opened[3],{startAtTop:true});
-    bulk.openSupplierYearBoundaryModal('t3');
+    await bulk.openSupplierYearBoundaryModal('t3');
     assert.equal(opened[0],'עריכת סימון סוף שנה');
     assert.match(opened[1],/value="2024"/);
     assert.match(opened[2],/data-action="remove-supplier-year-boundary" data-click-arg0="t3"/);
     const existing=opened;
-    bulk.openSupplierYearBoundaryModal('foreign');assert.equal(opened,existing);
+    await bulk.openSupplierYearBoundaryModal('foreign');assert.equal(opened,existing);
     assert.deepEqual(state,before);
     assert.deepEqual([...supplierUi.supplierBulkSelected],['t6']);
+});
+
+
+test('preview waits for the on-demand module and rereads synchronized ledger state',async()=>{
+    const {state}=fixture();let opened,release,loads=0;
+    const supplierUi={currentSupplierId:'S',supplierBulkSelected:new Set(['t6'])};
+    const bulk=createDomainsSuppliersBulk({model:{state},supplierUi,supplierYearContext:id=>supplierYearContextData(state,id),modal:(...args)=>{opened=args},toast:message=>assert.fail(message),loadYearBoundaryPreview:()=>{loads++;return new Promise(resolve=>{release=resolve})}});
+    assert.equal(loads,0);
+    const opening=bulk.openSelectedSupplierYearBoundary();
+    assert.equal(loads,1);assert.equal(opened,undefined);
+    state.transactions.find(row=>row.id==='t6').action='Synchronized change';
+    release({supplierYearBoundaryPreview});await opening;
+    assert.match(opened[1],/Synchronized change/);
+});
+
+test('late preview cannot reopen after selection, view or transaction changes; load errors can be retried',async()=>{
+    const {state}=fixture();let active=true,opened=0,notices=[],pending=[];
+    const supplierUi={currentSupplierId:'S',supplierBulkSelected:new Set(['t6'])};
+    const bulk=createDomainsSuppliersBulk({model:{state},supplierUi,supplierYearContext:id=>supplierYearContextData(state,id),modal:()=>{opened++},toast:message=>notices.push(message),canOpenYearBoundary:()=>active,loadYearBoundaryPreview:()=>new Promise((resolve,reject)=>pending.push({resolve,reject}))});
+    const first=bulk.openSelectedSupplierYearBoundary();supplierUi.supplierBulkSelected=new Set(['t7']);pending.shift().resolve({supplierYearBoundaryPreview});await first;assert.equal(opened,0);
+    const second=bulk.openSelectedSupplierYearBoundary();active=false;pending.shift().resolve({supplierYearBoundaryPreview});await second;assert.equal(opened,0);
+    active=true;
+    const third=bulk.openSelectedSupplierYearBoundary();state.transactions=state.transactions.filter(row=>row.id!=='t7');pending.shift().resolve({supplierYearBoundaryPreview});await third;assert.equal(opened,0);
+    supplierUi.supplierBulkSelected=new Set(['t6']);
+    const failure=bulk.openSelectedSupplierYearBoundary();pending.shift().reject(new Error('module unavailable'));await failure;assert.equal(notices.length,1);assert.equal(opened,0);
+    const retry=bulk.openSelectedSupplierYearBoundary();pending.shift().resolve({supplierYearBoundaryPreview});await retry;assert.equal(opened,1);
 });

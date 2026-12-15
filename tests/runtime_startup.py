@@ -52,10 +52,11 @@ def measure(browser, app):
         if value is not None:
             assert 0 <= value < ceiling, (app, name, result)
     assert result['resources']['modules'] > 100, result
-    assert result['resources']['modules'] <= BUDGETS['graph'][app]['modules'] + 1, result
+    assert result['resources']['modules'] <= BUDGETS['graph'][app]['modules'], result
     if app == 'orders':
         startup_modules = {row['path'].rsplit('/', 1)[-1] for row in result['resources']['requests']}
         assert startup_modules.isdisjoint({'morning-email-lookup.js', 'google-contacts.js'}), 'Contacts lookup loaded during Orders startup'
+        assert startup_modules.isdisjoint({'year-boundary-preview.js', 'transaction-table.js'}), 'Year boundary preview loaded during Orders startup'
     assert not browser.drain_serious_errors()
     return result
 

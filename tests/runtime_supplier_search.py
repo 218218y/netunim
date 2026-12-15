@@ -50,7 +50,9 @@ with BrowserSession(ROOT/'netunim-orders/site', 'supplier-search') as browser:
       await query('office');
       if(!supplierBulkSelected.has('B'))throw Error('filtered bulk selection lost its identity');
       const beforePreview=JSON.stringify(state.transactions);
-      document.getElementById('supplierBulkYear').click();await frame();
+      document.getElementById('supplierBulkYear').click();
+      const previewDeadline=performance.now()+5000;
+      while(!document.querySelector('#modal .supplier-year-preview-table')&&performance.now()<previewDeadline)await frame();
       const preview=document.querySelector('#modal .supplier-year-preview-table');
       if(!preview)throw Error('Year boundary preview did not open through the bulk action');
       if([...preview.querySelectorAll('td.col-seq')].map(cell=>cell.textContent).join()!=='1,2')throw Error('Preview omitted a filtered transaction');

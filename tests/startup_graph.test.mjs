@@ -28,9 +28,29 @@ test('native graph distinguishes static, dynamic, shared and worker closures',()
   }finally{fs.rmSync(site,{recursive:true,force:true})}
 });
 
+test('release-gated main is part of startup, optional dynamic feature is not',()=>{
+  const site=fs.mkdtempSync(path.join(os.tmpdir(),'startup-release-'));
+  try{
+    fs.mkdirSync(path.join(site,'assets','js'),{recursive:true});
+    fs.writeFileSync(path.join(site,'assets','app.js'),"import {mayStartApp} from './js/release.js';if(await mayStartApp())await import('./js/main.js');");
+    fs.writeFileSync(path.join(site,'assets','js','release.js'),'export const mayStartApp=()=>true;');
+    fs.writeFileSync(path.join(site,'assets','js','main.js'),"import './view.js';export const open=()=>import('./feature.js');");
+    fs.writeFileSync(path.join(site,'assets','js','view.js'),'export const view=true;');
+    fs.writeFileSync(path.join(site,'assets','js','feature.js'),'export const feature=true;');
+    const report=auditStartup(site);
+    assert.equal(report.startup.modules,4);
+    assert.equal(report.reachable.modules,5);
+    assert.ok(report.startupPaths.includes('assets/js/main.js'));
+    assert.ok(!report.startupPaths.includes('assets/js/feature.js'));
+  }finally{fs.rmSync(site,{recursive:true,force:true})}
+});
+
 const budgets=JSON.parse(fs.readFileSync(new URL('./fixtures/startup-budgets.json',import.meta.url)));
 for(const app of ['kupa','orders'])test(`${app}: eager native ESM source and module budgets`,()=>{
   const report=auditStartup(`netunim-${app}/site`),budget=budgets.graph[app];
+  assert.ok(report.startupPaths.includes('assets/js/main.js'),'release-gated main missing from startup graph');
+  assert.ok(report.startup.modules>100,JSON.stringify(report.startup));
   assert.ok(report.startup.modules<=budget.modules,JSON.stringify(report.startup));
   assert.ok(report.startup.sourceBytes<=budget.sourceBytes,JSON.stringify(report.startup));
+  if(app==='orders')for(const file of ['year-boundary-preview.js','transaction-table.js'])assert.ok(!report.startupPaths.some(name=>name.endsWith('/suppliers/'+file)),`Preview module loaded eagerly: ${file}`);
 });
