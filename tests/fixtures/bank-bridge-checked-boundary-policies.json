@@ -8,6 +8,10 @@
       "before": "23200cb8781e9f87a430dac103ad7cbd81e94cf879112f13f75a0cfca093e4af",
       "after": "0133ef58960faf631c1a55ce3a893ef7752c81733dd208c4dd0dae5601453ff9"
     },
+    "hapoalimChequeTransactionKind": {
+      "before": "87054e00580ad38fe2cabe4cba7b2efd851522cdacd2ea42f949849e315bd18d",
+      "after": "cc8be9bdd46bd8bf95c31aad40552b6f895bb0fde93e65663497d49c9e88d7ec"
+    },
     "waitForTerminalLoginResult": {
       "before": "f028f893cad407cb1fd4d83a798c3c58bd2776cef59c323b41af10f1aced27e0",
       "after": "8ea25d6974d3f8418335a1888f3c43a1dbe9139698a58a54ab1157a86aa21d5a"

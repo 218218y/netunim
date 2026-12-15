@@ -55,7 +55,7 @@ test('all 73 active Bank declarations match their reviewed policy digests', () =
   }
   assert.deepEqual(creditAdapterPolicyHashes(modules.map(read)).policies, reviewed);
 });
-test('Bank policy digests detect altered cheque identity, pending status, account selection and login bounds', () => {
+test('Bank policy digests detect altered cheque identity, redeposit classification, pending status, account selection and login bounds', () => {
   for (const [module, before, after, name] of [
     [
       'hapoalim-account-model',
@@ -74,6 +74,13 @@ test('Bank policy digests detect altered cheque identity, pending status, accoun
       /const required\s*=\s*\['bank',\s*'branch',\s*'account',\s*'number',\s*'amount'\]/,
       "const required=['bank','branch','account','amount']",
       'normalizeHapoalimChequeListItem',
+    ],
+    [
+      'hapoalim-cheque-model',
+      // Removing the explicit redeposit rule must invalidate the reviewed policy.
+      /^  if \(\/\^הפק.*return 'returned_credit';$/m,
+      '',
+      'hapoalimChequeTransactionKind',
     ],
     [
       'hapoalim-policy',
