@@ -14,8 +14,9 @@ export function morningPaymentTotalCents(payments=[]){return (Array.isArray(paym
 export function createMorningPayments({dateEditorMarkup,toast,currentField,getSource,getSelectedType,canEdit=()=>true}){
 function paymentRowMarkup(index,payment={},source=getSource()){
   const type=Number(payment.type)||4,date=cleanText(payment.date,10)||todayLocal(),price=Number(payment.price),priceValue=Number.isFinite(price)&&price>0?price.toFixed(2):'',bankSource=source?.kind==='bank'&&!!cleanText(payment.bankSourceKey,180),bankLocked=bankSource&&payment.locked!==false,bankDetailsLocked=bankLocked&&type===2,removable=!bankSource||payment.removable===true,bankValue=bankDisplayValue(payment);
-  return `<div class="morning-payment-row ${bankSource?'bank-source':''}" data-payment-row="${index}" data-bank-source="${bankSource?'true':'false'}" data-bank-source-key="${esc(payment.bankSourceKey||'')}" data-bank-removable="${removable?'true':'false'}">
-    <div class="morning-payment-row-head"><div class="morning-payment-row-title"><b>${bankSource?'תקבול מתנועת הבנק':`תקבול ${index+1}`}</b>${bankSource?'<span class="morning-payment-source-badge">מקור מאומת</span>':''}</div>${removable?`<button type="button" class="icon-btn morning-payment-remove" data-action="morning-payment-remove" data-click-arg0="${index}" title="הסר תקבול" aria-label="הסר תקבול">×</button>`:''}</div>
+  const title=bankSource&&!payment.bankTransactionId?'תקבול מתנועת הבנק':`תקבול ${index+1}${bankSource?' · מתנועת בנק':''}`;
+  return `<div class="morning-payment-row ${bankSource?'bank-source':''}" data-payment-row="${index}" data-bank-source="${bankSource?'true':'false'}" data-bank-source-key="${esc(payment.bankSourceKey||'')}" data-bank-transaction-id="${esc(payment.bankTransactionId||'')}" data-bank-removable="${removable?'true':'false'}">
+    <div class="morning-payment-row-head"><div class="morning-payment-row-title"><b>${title}</b>${bankSource?'<span class="morning-payment-source-badge">מקור מאומת</span>':''}</div>${removable?`<button type="button" class="icon-btn morning-payment-remove" data-action="morning-payment-remove" data-click-arg0="${index}" title="הסר תקבול" aria-label="הסר תקבול">×</button>`:''}</div>
     <div class="form-grid morning-payment-fields">
       <div class="field morning-payment-type-field"><label>אמצעי תשלום</label><select data-payment-field="type" data-change="morning-payment-type" data-change-arg0="${index}" ${bankLocked?'disabled':''}>${Object.entries(PAYMENT_TYPES).map(([value,label])=>`<option value="${value}" ${Number(value)===type?'selected':''}>${esc(label)}</option>`).join('')}</select></div>
       <div class="field morning-payment-price-field"><label>סכום תקבול</label><input class="number-input" data-payment-field="price" data-input="morning-payment-amount" type="number" min="0" step="0.01" value="${esc(priceValue)}" ${bankLocked?'readonly':''} placeholder="0.00"></div>
@@ -52,7 +53,7 @@ function rowBankData(row){
 function readPaymentRows({strict=true}={}){
   const rows=paymentRows();if(strict&&!rows.length)throw new Error('יש להוסיף לפחות תקבול אחד');
   return rows.map((row,index)=>{const type=Number(row.querySelector('[data-payment-field="type"]')?.value||0),date=String(currentField(`morningPaymentDate${index}`)?.value||''),price=Number(row.querySelector('[data-payment-field="price"]')?.value||0),bankSourceKey=cleanText(row.dataset.bankSourceKey,180),payment={type,date,price,currency:'ILS'};
-    if(bankSourceKey)payment.bankSourceKey=bankSourceKey;
+    if(bankSourceKey){payment.bankSourceKey=bankSourceKey;const bankTransactionId=Number(row.dataset.bankTransactionId);if(bankTransactionId>0)payment.bankTransactionId=bankTransactionId}
     if(!strict){Object.assign(payment,rowBankData(row),{transactionId:cleanText(row.querySelector('[data-payment-field="transactionId"]')?.value,80),cardType:Number(row.querySelector('[data-payment-field="cardType"]')?.value||1),cardNum:String(row.querySelector('[data-payment-field="cardNum"]')?.value||'').trim()||'****',chequeNum:cleanText(row.querySelector('[data-payment-field="chequeNum"]')?.value,40),locked:row.dataset.bankSource==='true',removable:row.dataset.bankRemovable==='true',source:row.dataset.bankSource==='true'?'bank':''});return payment}
     if(!Object.prototype.hasOwnProperty.call(PAYMENT_TYPES,type))throw new Error(`יש לבחור אמצעי תשלום תקין בתקבול ${index+1}`);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error(`יש לבחור תאריך בתקבול ${index+1}`);if(!Number.isFinite(price)||price<=0)throw new Error(`יש להזין סכום חיובי בתקבול ${index+1}`);
     if(type===4){const ref=cleanText(row.querySelector('[data-payment-field="transactionId"]')?.value,80),bank=rowBankData(row);if(ref)payment.transactionId=ref;if(bank.bankName)payment.bankName=bank.bankName;if(bank.bankCode)payment.bankCode=bank.bankCode;if(bank.bankBranch)payment.bankBranch=bank.bankBranch;if(bank.bankAccount)payment.bankAccount=bank.bankAccount}
@@ -65,7 +66,12 @@ function renderPaymentRows(payments){const host=currentField('morningPaymentRows
 function replaceMorningPayments(payments){const rows=Array.isArray(payments)?payments:(payments&&typeof payments==='object'?[payments]:[]);if(!rows.length)return false;renderPaymentRows(rows.map(row=>({...row})));return true}
 function addMorningPayment(){const host=currentField('morningPaymentRows');return import('./morning-cheque-series.js').then(module=>module.appendMorningPayment(host,{field:currentField,read:readPaymentRows,render:renderPaymentRows,toast,canEdit}))}
 function removeMorningPayment(index){
-  const payments=readPaymentRows({strict:false}),i=Number(index);if(!Number.isInteger(i)||i<0||i>=payments.length)return;if(payments.length<=1)return toast('יש להשאיר לפחות תקבול אחד');const target=payments[i];if(target.bankSourceKey){const bankRows=payments.filter(row=>row.bankSourceKey);if(!target.removable)return toast('התקבול שמייצג את תנועת הבנק אינו ניתן להסרה');if(bankRows.length<=1)return toast('יש להשאיר לפחות תקבול אחד שמקורו בתנועת הבנק')}
+  const payments=readPaymentRows({strict:false}),i=Number(index);if(!Number.isInteger(i)||i<0||i>=payments.length)return;if(payments.length<=1)return toast('יש להשאיר לפחות תקבול אחד');const target=payments[i];
+  if(target.bankSourceKey){
+    const bankRows=payments.filter(row=>row.bankSourceKey&&row.bankTransactionId===target.bankTransactionId);
+    if(!target.removable)return toast('התקבול שמייצג את תנועת הבנק אינו ניתן להסרה');
+    if(bankRows.length<=1)return toast('יש להשאיר לפחות תקבול אחד שמקורו בתנועת הבנק');
+  }
   payments.splice(i,1);renderPaymentRows(payments);
 }
 function syncPaymentTotal(){

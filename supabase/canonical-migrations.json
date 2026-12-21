@@ -323,6 +323,10 @@
     {
       "version": "20261215100000",
       "name": "check_bank_redeposit_cycles"
+    },
+    {
+      "version": "20261221090000",
+      "name": "morning_multiple_bank_sources"
     }
   ]
 }

@@ -41,7 +41,7 @@ test('Calendar decoder, renderer and editor bodies reject invented identity, def
 
 test('Morning Bank link bodies reject textual refresh results and fabricated source identity',()=>{
  for(const [name,from,to] of [
-  ['morning-bank-transaction-link.js','presentation.select(selectedTransaction());return true;',"presentation.select(selectedTransaction());return 'refreshed';"],
+  ['morning-bank-transaction-link.js','presentation.select(linkedTransactions(),adding);return true;',"presentation.select(linkedTransactions(),adding);return 'refreshed';"],
   ['morning-bank-link-form.js',"kind:'bank',bankTransaction:row",'kind:42,bankTransaction:row'],
  ]){
   const source=path.join(root,'netunim-orders/site/assets/js/domains/customers',name),original=readFileSync(source,'utf8'),changed=original.replace(from,to);assert.notEqual(changed,original);

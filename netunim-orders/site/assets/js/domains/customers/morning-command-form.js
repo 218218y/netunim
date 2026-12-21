@@ -1,9 +1,14 @@
 // @ts-check
 import { DOCUMENT_TYPES } from './morning-document-view.js';
-/** @typedef {{type:number,date:string,price:number,currency:string,bankSourceKey?:string,[key:string]:unknown}} FormPayment */
-/** @typedef {{kind:string,bankAmount?:number|undefined,paymentMode?:string|undefined,bankTransactionId?:number|undefined}} FormSource */
+import {
+  morningBankReceipts,
+  morningBankSourceIdentity,
+  morningBankSources
+} from './morning-bank-sources.js';
+/** @typedef {{type:number,date:string,price:number,currency:string,bankSourceKey?:string,bankTransactionId?:number,[key:string]:unknown}} FormPayment */
+/** @typedef {{kind:string,bankAmount?:number|undefined,paymentMode?:string|undefined,bankTransactionId?:number|undefined,additionalBankSources?:FormSource[]|undefined}} FormSource */
 /** @typedef {{operationId:string,debtId:string,source:FormSource}} FormContext */
-/** @typedef {{operation_id:string,source:{kind:string,debtId:string,bankTransactionId?:number},document:{type:number,amount:number,date:string,dueDate:string,description:string,remarks:string,orderNumber:string,client:{name:string,email:string,taxId:string,phone:string},payment?:FormPayment[],linkedDocumentId?:string}}} FormPayload */
+/** @typedef {{operation_id:string,source:{kind:string,debtId:string,bankTransactionId?:number,additionalBankTransactionIds?:number[]},document:{type:number,amount:number,date:string,dueDate:string,description:string,remarks:string,orderNumber:string,client:{name:string,email:string,taxId:string,phone:string},payment?:FormPayment[],linkedDocumentId?:string}}} FormPayload */
 /** @param {unknown} value @param {number} [max] */
 function cleanText(value, max = 250) {
   return String(value ?? '')
@@ -84,12 +89,15 @@ export function createMorningCommandForm({
     if (!description) throw new Error('יש להזין תיאור למסמך');
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       throw new Error('כתובת האימייל אינה תקינה');
-    if (activeSource.kind === 'bank') {
-      const sourcePayments = payments.filter(row =>
-          String(row.bankSourceKey || '')
+    // Each linked transaction is matched only against its own receipts.
+    for (const bankSource of morningBankSources(activeSource)) {
+      const sourcePayments = morningBankReceipts(
+          activeSource,
+          bankSource,
+          payments
         ),
-        bankAmount = Number(activeSource.bankAmount),
-        mode = String(activeSource.paymentMode || 'transfer');
+        bankAmount = Number(bankSource.bankAmount),
+        mode = String(bankSource.paymentMode || 'transfer');
       if (!sourcePayments.length)
         throw new Error('יש להשאיר לפחות תקבול אחד שמקורו בתנועת הבנק');
       if (mode === 'checks') {
@@ -135,7 +143,7 @@ export function createMorningCommandForm({
         kind: activeSource.kind || 'standalone',
         debtId: activeDebtId || '',
         ...(activeSource.kind === 'bank'
-          ? { bankTransactionId: Number(activeSource.bankTransactionId) }
+          ? morningBankSourceIdentity(activeSource)
           : {})
       },
       document: {

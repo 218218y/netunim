@@ -42,7 +42,7 @@ test('Morning selection text never invents a zero for unknown amounts',()=>{
     assert.ok(morningBankTransactionLabel(row).endsWith(expected),String(amount));
     assert.ok(morningBankTransactionPickerMarkup({activeTransaction:row}).includes(expected));
     const input={dataset:{}},selected={},root={querySelector:selector=>({'#morningBankTransactionSearch':input,'#morningBankTransactionSelected':selected}[selector])};
-    syncMorningBankTransactionSelection({transaction:row,root});
+    syncMorningBankTransactionSelection({transactions:[row],root});
     assert.ok(input.value.endsWith(expected));
     assert.ok(selected.innerHTML.endsWith(expected));
     assert.equal(input.dataset.selectedBankTransactionId,'42');

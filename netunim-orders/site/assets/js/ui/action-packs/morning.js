@@ -47,6 +47,8 @@ export function createMorningActions({ domainsCustomers }) {
     'morning-debt-note-draft': element => domainsCustomers.morningDebtNote('draft',element.dataset.inputArg0),
     'morning-bank-debt-search': (element, event) => { return filterBankMorningDebts(element.value); },
     'morning-bank-transaction-select': (element, event) => { return linkMorningBankTransaction(element.dataset.clickArg0); },
+    'morning-bank-transaction-add': () => domainsCustomers.addMorningBankTransaction(),
+    'morning-bank-transaction-unlink': element => domainsCustomers.unlinkMorningBankTransaction(element.dataset.clickArg0),
     'morning-bank-transaction-clear': () => { return clearMorningBankTransaction(); },
     'morning-bank-transaction-search': (element, event) => { return filterMorningBankTransactions(element.value); },
     'morning-preview': (element, event) => { return previewMorningDocument(element); },

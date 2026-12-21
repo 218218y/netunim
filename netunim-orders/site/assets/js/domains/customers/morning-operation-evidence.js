@@ -2,7 +2,8 @@
 import {evidenceTimestamp} from '../../shared/response-evidence.js';
 /** @typedef {'reserved'|'pending'|'created_unverified'|'needs_reconciliation'|'created'|'failed'} OperationState */
 /** @typedef {{operation_id:string,state:OperationState,document_type?:number,amount?:number,document_id?:string,document_number?:string|number,verified_at?:string,allocation_number?:string|number}} LedgerOperation */
-/** @typedef {{pending?:boolean,operationId?:string,documentId?:string,documentNumber?:string|number,documentType?:number,documentAmount?:number,transactionId?:number,linkId?:number,verifiedAt?:string,handledAt?:string}} BankLink */
+/** @typedef {{pending?:boolean,operationId?:string,documentId?:string,documentNumber?:string|number,documentType?:number,documentAmount?:number,transactionId?:number,linkId?:number,verifiedAt?:string,handledAt?:string,transactions?:LinkedBankTransaction[]}} BankLink */
+/** @typedef {{transactionId:number,linkId?:number,handledAt?:string}} LinkedBankTransaction */
 /** @typedef {{checks_registration_state?:'registered'|'pending'|'evidence_pending'|'attention',checks_registration_attempts?:number,checks_registration_count?:number,checks_registration_amount?:number,checks_registration_evidence?:'matched'|'missing'|'mismatch',checks_registration_last_failed_at?:string,checks_registration_next_retry_at?:string}} CheckRegistration */
 /** @typedef {{state:string,retry_at?:string}} CheckRetry */
 /** @typedef {CheckRegistration & {ok:true,operation:LedgerOperation|null,configured?:boolean,available?:boolean,unresolved?:boolean,retryable_reserved?:boolean,debt_recovery_contract?:boolean,environment?:string,checks_registration_pending?:boolean,bank_link_pending?:boolean,bank_link?:BankLink|null,check_retry?:CheckRetry}} OperationStatus */
@@ -82,6 +83,21 @@ function numberLabel(value){if(typeof value==='string'&&value.length<=160)return
 function positiveId(value){if(typeof value!=='number'||!Number.isSafeInteger(value)||value<=0)throw invalid();return value}
 /** @param {unknown} value */
 function success(value){const row=record(value);if(row.ok!==true)throw invalid();return row}
+/** Every bank transaction of one document, with its own link and handled state.
+ * @param {unknown} value @param {number|undefined} primaryId @returns {LinkedBankTransaction[]} */
+function linkedTransactions(value,primaryId){
+  if(!Array.isArray(value)||value.length>12)throw invalid();
+  const result=value.map(item=>{
+    const row=record(item);
+    /** @type {LinkedBankTransaction} */ const linked={transactionId:positiveId(row.transactionId)};
+    if(row.linkId!==undefined&&row.linkId!==null)linked.linkId=positiveId(row.linkId);
+    if(row.handledAt!==undefined&&row.handledAt!==null)linked.handledAt=date(row.handledAt);
+    return linked;
+  });
+  const ids=new Set(result.map(item=>item.transactionId));
+  if(ids.size!==result.length||(primaryId!==undefined&&result.length>0&&!ids.has(primaryId)))throw invalid();
+  return result;
+}
 /** @param {unknown} value @param {string} expectedId @returns {BankLink|null} */
 function bankLink(value,expectedId){
   if(value===null)return null;const row=record(value);
@@ -96,6 +112,7 @@ function bankLink(value,expectedId){
   if(row.linkId!==undefined&&row.linkId!==null)result.linkId=positiveId(row.linkId);
   if(row.verifiedAt!==undefined&&row.verifiedAt!==null)result.verifiedAt=date(row.verifiedAt);
   if(row.handledAt!==undefined&&row.handledAt!==null)result.handledAt=date(row.handledAt);
+  if(row.transactions!==undefined&&row.transactions!==null)result.transactions=linkedTransactions(row.transactions,result.transactionId);
   return result;
 }
 /** @param {BankLink|null|undefined} link @param {{id?:string|undefined,type?:number|undefined,amount?:number|undefined}} document @param {boolean|undefined} pending */

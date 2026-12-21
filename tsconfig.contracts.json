@@ -165,6 +165,7 @@
     "shared/cloud-write-authority.js",
     "netunim-kupa/site/assets/js/cloud/main-document-write.js",
     "tests/fixtures/checked-morning-bank-link.mjs",
+    "netunim-orders/site/assets/js/domains/customers/morning-bank-sources.js",
     "netunim-orders/site/assets/js/domains/customers/morning-bank-link-form.js",
     "netunim-orders/site/assets/js/domains/customers/morning-bank-transaction-link.js",
     "tests/fixtures/checked-morning-document-view.mjs",

@@ -179,6 +179,8 @@ export function createDomainsCustomers({
     morningDebtNote:(...args)=>documents.debtNote(...args),
     filterBankMorningDebts:(...args)=>documents.filterBankDebtPicker(...args),
     linkMorningBankTransaction:(...args)=>documents.linkBankTransaction(...args),
+    addMorningBankTransaction:(...args)=>documents.addBankTransactionLink(...args),
+    unlinkMorningBankTransaction:(...args)=>documents.unlinkBankTransaction(...args),
     clearMorningBankTransaction:(...args)=>documents.clearBankTransactionLink(...args),
     filterMorningBankTransactions:(...args)=>documents.filterBankTransactionPicker(...args),
     addMorningPayment:(...args)=>documents.addMorningPayment(...args),

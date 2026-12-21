@@ -403,5 +403,10 @@
     "version": "20261215100000",
     "name": "check_bank_redeposit_cycles",
     "sha256": "bcae3d3aa69dd5796c17150011e84b957c21ae90d0526036936de9518a93477c"
+  },
+  {
+    "version": "20261221090000",
+    "name": "morning_multiple_bank_sources",
+    "sha256": "7d07523ee5057fb52e6bfe4eddb33fd7547b652a185fc8ecef49dcb72a3c36c1"
   }
 ]

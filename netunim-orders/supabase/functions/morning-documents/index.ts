@@ -35,7 +35,7 @@ type OperationRow={
   checks_registration_failure_kind?:string|null;checks_registration_first_failed_at?:string|null;checks_registration_last_failed_at?:string|null;
   allocation_number?:string|null;allocation_checked_at?:string|null;verified_at?:string|null;issuance_started_at?:string|null;
   reconciliation_attempts:number;last_reconciliation_at?:string|null;error_code?:string|null;error_message?:string|null;
-  source_kind?:'standalone'|'debt'|'bank';source_bank_transaction_id?:number|null;created_at:string;updated_at:string;
+  source_kind?:'standalone'|'debt'|'bank';source_bank_transaction_id?:number|null;additional_bank_transaction_ids?:number[]|null;created_at:string;updated_at:string;
 };
 
 function envKey(jsonName:string,legacyName:string){
@@ -141,14 +141,23 @@ async function morningRequest(path:string,init:RequestInit={},authRetry=true,rat
 }
 async function verifyMorning(){await morningToken();await morningRequest('/documents/types?lang=he',{method:'GET'})}
 
+const MAX_DOCUMENT_PAYMENTS=12;
+// Primary first. Every linked transaction needs a payment row of its own, so the
+// payment limit also bounds the number of transactions in one document.
+function bankSourceIds(primary:unknown,additional:unknown){
+  const ids=[primary,...(additional==null?[]:Array.isArray(additional)?additional:[NaN])].map(Number);
+  if(ids.length>MAX_DOCUMENT_PAYMENTS||new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<=0))throw new Error('invalid_bank_source');
+  return ids;
+}
 function normalizeInput(body:any){
   const operationId=clean(body?.operation_id,80),doc=body?.document||{},type=Number(doc.type),amount=amountNumber(doc.amount),date=String(doc.date||''),dueDate=type===305?clean(doc.dueDate,10):'',description=clean(doc.description,250),remarks=clean(doc.remarks,500),orderNumber=clean(doc.orderNumber,80),clientRaw=doc.client||{},clientName=clean(clientRaw.name,160),email=clean(clientRaw.email,180),phone=clean(clientRaw.phone,50);
   if(operationId&&!isUuid(operationId))throw new Error('invalid_operation_id');if(!DOCUMENT_TYPES.has(type))throw new Error('invalid_document_type');if(!Number.isFinite(amount)||amount<=0)throw new Error('invalid_amount');if(!validDate(date))throw new Error('invalid_document_date');if(dueDate&&(!validDate(dueDate)||dueDate<date))throw new Error('invalid_due_date');if(!description)throw new Error('missing_description');if(!clientName)throw new Error('missing_client_name');if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('invalid_email');const taxId=validateTaxId(clientRaw.taxId);
-  const sourceRaw=body?.source&&typeof body.source==='object'?body.source:{},sourceKind=clean(sourceRaw.kind,20)||'standalone',sourceDebtId=clean(sourceRaw.debtId,160),sourceBankTransactionId=Number(sourceRaw.bankTransactionId);
+  const sourceRaw=body?.source&&typeof body.source==='object'?body.source:{},sourceKind=clean(sourceRaw.kind,20)||'standalone',sourceDebtId=clean(sourceRaw.debtId,160);
   if(!['standalone','debt','bank'].includes(sourceKind))throw new Error('invalid_source');
   if(sourceKind==='standalone'&&sourceDebtId)throw new Error('invalid_source');
   if(sourceKind==='debt'&&!sourceDebtId)throw new Error('invalid_source');
-  if(sourceKind==='bank'&&(!Number.isSafeInteger(sourceBankTransactionId)||sourceBankTransactionId<=0))throw new Error('invalid_bank_source');
+  if(sourceKind!=='bank'&&sourceRaw.additionalBankTransactionIds!=null)throw new Error('invalid_source');
+  const sourceTransactionIds=sourceKind==='bank'?bankSourceIds(sourceRaw.bankTransactionId,sourceRaw.additionalBankTransactionIds):[];
   if(sourceKind==='bank'&&![320,400].includes(type))throw new Error('invalid_bank_document_type');
   const client:any={name:clientName,add:false};if(email)client.emails=[email];if(taxId)client.taxId=taxId;if(phone)client.phone=phone;
   const payload:any={type,description,date,lang:'he',currency:'ILS',vatType:0,signed:true,rounding:false,client,income:[{price:amount,currency:'ILS',quantity:1,description,vatType:1}]};if(dueDate)payload.dueDate=dueDate;if(remarks)payload.remarks=remarks;if(orderNumber)payload.description=description+' · הזמנה '+orderNumber;
@@ -159,8 +168,8 @@ function normalizeInput(body:any){
       if(paymentType===4){const transactionId=clean(payment.transactionId,80);if(transactionId)line.transactionId=transactionId;if(bankName)line.bankName=bankName;if(bankBranch)line.bankBranch=bankBranch;if(bankAccount)line.bankAccount=bankAccount}
       if(paymentType===3){const cardType=Number(payment.cardType),rawCardNum=String(payment.cardNum||'').trim(),cardNum=rawCardNum||'****';if(!CARD_TYPES.has(cardType)||!/^(?:\d{4}|\*{4})$/.test(cardNum))throw new Error('invalid_card_payment');Object.assign(line,{dealType:1,cardType,cardNum})}
       if(paymentType===2){const chequeNum=clean(payment.chequeNum,40);if(!bankName||!bankBranch||!bankAccount||!chequeNum)throw new Error('invalid_check_payment');Object.assign(line,{bankName,bankBranch,bankAccount,chequeNum})}
-      const bankSourceKey=clean(payment.bankSourceKey,180);if(bankSourceKey)bankSourcePayments.push({index:paymentIndex,key:bankSourceKey,bankCode,line});
-      if(paymentType===2)checkIntent.push({paymentIndex,name:clientName,amount:price,dueDate:paymentDate,checkNumber:line.chequeNum,bankName,bankNumber:bankCode,branchNumber:bankBranch,accountNumber:bankAccount,...(sourceKind==='bank'&&bankSourceKey?{bankSourceKey}:{})});
+      const bankSourceKey=clean(payment.bankSourceKey,180),bankTransactionId=payment.bankTransactionId==null?sourceTransactionIds[0]:Number(payment.bankTransactionId);if(bankSourceKey)bankSourcePayments.push({index:paymentIndex,key:bankSourceKey,transactionId:bankTransactionId,bankCode,line});
+      if(paymentType===2)checkIntent.push({paymentIndex,name:clientName,amount:price,dueDate:paymentDate,checkNumber:line.chequeNum,bankName,bankNumber:bankCode,branchNumber:bankBranch,accountNumber:bankAccount,...(sourceKind==='bank'&&bankSourceKey?{bankSourceKey,...(sourceTransactionIds.length>1?{bankTransactionId}:{})}:{})});
       lines.push(line);
     }
     if(totalCents!==Math.round(amount*100))throw new Error('invalid_payment_total');payload.payment=lines;
@@ -169,7 +178,7 @@ function normalizeInput(body:any){
   // Local debt/source metadata must never weaken account-wide duplicate protection.
   // The fingerprint describes only the Morning-side financial document.
   const fingerprintSource={type,amount,date,dueDate,description,remarks,orderNumber,client:{name:clientName,email,taxId,phone},payment:payload.payment||[],linked:payload.linkedDocumentIds||[]};
-  return {operationId,type,amount,date,dueDate,description:payload.description,remarks,orderNumber,clientName,linkedDocumentId:linked||'',payload,fingerprintSource,sourceKind,sourceDebtId,sourceBankTransactionId:sourceKind==='bank'?sourceBankTransactionId:null,bankSourcePayments,checkIntent};
+  return {operationId,type,amount,date,dueDate,description:payload.description,remarks,orderNumber,clientName,linkedDocumentId:linked||'',payload,fingerprintSource,sourceKind,sourceDebtId,sourceBankTransactionId:sourceTransactionIds[0]??null,additionalBankTransactionIds:sourceTransactionIds.slice(1),bankSourcePayments,checkIntent};
 }
 
 function userMessage(code:string){const messages:Record<string,string>={invalid_operation_id:'מזהה הפעולה אינו תקין',invalid_document_type:'סוג המסמך אינו נתמך',invalid_amount:'סכום המסמך אינו תקין',invalid_document_date:'תאריך המסמך אינו תקין',invalid_due_date:'תאריך לתשלום אינו תקין או מוקדם מתאריך המסמך',missing_description:'תיאור המסמך חסר',missing_client_name:'שם הלקוח חסר',invalid_email:'כתובת האימייל אינה תקינה',invalid_tax_id:'מספר העוסק / ח.פ. אינו תקין',invalid_payment:'פרטי התשלום אינם תקינים',invalid_card_payment:'פרטי כרטיס האשראי אינם תקינים',invalid_check_payment:'פרטי הצ׳ק אינם מלאים',invalid_payment_total:'סכום התקבולים חייב להיות זהה לסכום המסמך',invalid_source:'מקור המסמך אינו תקין',invalid_bank_source:'תנועת הבנק המקורית אינה תקינה',invalid_bank_document_type:'מתנועת בנק ניתן להפיק חשבונית מס / קבלה או קבלה בלבד',invalid_linked_document:'מזהה החשבונית המקושרת אינו תקין'};return messages[code]||'פרטי המסמך אינם תקינים'}
@@ -201,6 +210,9 @@ function normalizeOrdersDebtRecovery(input:any,value:any){
   return {debtId:input.sourceDebtId,applyPayment:value.applyPayment,applyInvoice:value.applyInvoice,
     financialSnapshot:{amount,paymentApplied,invoiceApplied,paymentComplete:snapshot.paymentComplete,invoiceComplete:snapshot.invoiceComplete}};
 }
+function rowBankSourceIds(row:OperationRow){
+  return [row.source_bank_transaction_id,...(row.additional_bank_transaction_ids||[])].filter(id=>id!=null).map(Number);
+}
 async function reserveOperation(ownerId:string,input:any,fingerprint:string,allowStaleRelease=true){
   const assertReplay=(row:OperationRow)=>{
     const context=input.ordersDebtRecovery;
@@ -209,13 +221,17 @@ async function reserveOperation(ownerId:string,input:any,fingerprint:string,allo
       try{sameContext=!!row.orders_debt_recovery&&JSON.stringify(normalizeOrdersDebtRecovery(input,row.orders_debt_recovery))===JSON.stringify(context)}
       catch{sameContext=false}
     }
-    if(row.request_fingerprint!==fingerprint||!sameContext)
+    // Bank identities stay outside the provider fingerprint. Before issuance,
+    // the same operation may still not silently switch to other transactions.
+    const sameSources=row.state!=='reserved'||input.sourceKind!=='bank'
+      ||String(rowBankSourceIds(row))===String([input.sourceBankTransactionId,...input.additionalBankTransactionIds]);
+    if(row.request_fingerprint!==fingerprint||!sameContext||!sameSources)
       throw Object.assign(new Error('operation_id_conflict'),{code:'operation_id_conflict'});
     return {row,created:false};
   };
   const existing=await readOperation(ownerId,input.operationId);
   if(existing)return assertReplay(existing);
-  const row={owner_id:ownerId,environment:MORNING_ENV,operation_id:input.operationId,request_fingerprint:fingerprint,state:'reserved',document_type:input.type,amount:input.amount,document_date:input.date,client_name:input.clientName,description:input.description,source_kind:input.sourceKind,source_bank_transaction_id:input.sourceBankTransactionId,...(input.checkIntent.length?{check_intent:input.checkIntent}:{}),...(input.ordersDebtRecovery?{orders_debt_recovery:input.ordersDebtRecovery}:{})};
+  const row={owner_id:ownerId,environment:MORNING_ENV,operation_id:input.operationId,request_fingerprint:fingerprint,state:'reserved',document_type:input.type,amount:input.amount,document_date:input.date,client_name:input.clientName,description:input.description,source_kind:input.sourceKind,source_bank_transaction_id:input.sourceBankTransactionId,...(input.additionalBankTransactionIds.length?{additional_bank_transaction_ids:input.additionalBankTransactionIds}:{}),...(input.checkIntent.length?{check_intent:input.checkIntent}:{}),...(input.ordersDebtRecovery?{orders_debt_recovery:input.ordersDebtRecovery}:{})};
   const {data,error}=await admin.from('morning_document_operations').insert(row).select('*').single();
   if(error){
     if(String(error.code||'')==='23505'){
@@ -234,43 +250,61 @@ async function reserveOperation(ownerId:string,input:any,fingerprint:string,allo
   return {row:data as OperationRow,created:true};
 }
 
+function bankSourceError(code:string){return Object.assign(new Error(code),{code})}
 async function validateBankSource(ownerId:string,input:any){
   if(input.sourceKind!=='bank')return null;
-  const {data,error}=await admin.from('bank_transactions').select('id,owner_id,account_role,status,amount,currency,bank_reference,bank_serial,cheque,check_details').eq('id',input.sourceBankTransactionId).eq('owner_id',ownerId).maybeSingle();if(error)throw error;
-  if(!data||data.account_role!=='business'||data.status!=='completed'||String(data.currency||'ILS').toUpperCase()!=='ILS'||Number(data.amount)<=0)throw Object.assign(new Error('invalid_bank_source'),{code:'invalid_bank_source'});
-  const details=data.check_details&&typeof data.check_details==='object'?data.check_details:null,kind=clean(details?.kind,30),items=Array.isArray(details?.checkItems)?details.checkItems:[],sourceRows=Array.isArray(input.bankSourcePayments)?input.bankSourcePayments:[];
-  if(kind==='returned'||kind==='returned_credit')throw Object.assign(new Error('invalid_bank_source'),{code:'invalid_bank_source'});
+  const ids:number[]=[input.sourceBankTransactionId,...(input.additionalBankTransactionIds||[])],payments:any[]=Array.isArray(input.bankSourcePayments)?input.bankSourcePayments:[];
+  const {data:rows,error}=await admin.from('bank_transactions').select('id,owner_id,account_role,status,amount,currency,bank_reference,bank_serial,cheque,check_details').eq('owner_id',ownerId).in('id',ids);if(error)throw error;
+  const paymentSource=(payment:any)=>Number(payment?.transactionId??ids[0]);
+  if(payments.some(payment=>!ids.includes(paymentSource(payment))))throw bankSourceError('bank_payment_mismatch');
+  const transactions=ids.map(id=>(rows||[]).find((row:any)=>Number(row.id)===id));
+  transactions.forEach((data,index)=>validateBankTransaction(data,payments.filter(payment=>paymentSource(payment)===ids[index]),
+    // Backward-compatible transfer validation: old cached clients may not yet send the source marker.
+    ids.length===1?input.payload?.payment?.[0]:null));
+  return transactions[0];
+}
+// Every linked transaction must be covered by its own payment rows; an amount
+// that merely matches the document total is not evidence for either of them.
+function validateBankTransaction(data:any,sourceRows:any[],unmarkedPayment:any){
+  if(!data||data.account_role!=='business'||data.status!=='completed'||String(data.currency||'ILS').toUpperCase()!=='ILS'||Number(data.amount)<=0)throw bankSourceError('invalid_bank_source');
+  const details=data.check_details&&typeof data.check_details==='object'?data.check_details:null,kind=clean(details?.kind,30),items=Array.isArray(details?.checkItems)?details.checkItems:[];
+  if(kind==='returned'||kind==='returned_credit')throw bankSourceError('invalid_bank_source');
   if(kind==='deposit'||data.cheque===true){
-    if(!items.length||items.length>12)throw Object.assign(new Error('bank_payment_mismatch'),{code:'bank_payment_mismatch'});
-    const archiveByKey=new Map<string,any>();let archiveCents=0;for(const item of items){const key=bankCheckSourceKey(item),cents=Math.round(Number(item?.amount)*100);if(!key||!Number.isSafeInteger(cents)||cents<=0||archiveByKey.has(key))throw Object.assign(new Error('bank_payment_mismatch'),{code:'bank_payment_mismatch'});archiveByKey.set(key,item);archiveCents+=cents}
-    if(archiveCents!==Math.round(Number(data.amount)*100)||!sourceRows.length)throw Object.assign(new Error('bank_payment_mismatch'),{code:'bank_payment_mismatch'});
+    if(!items.length||items.length>12)throw bankSourceError('bank_payment_mismatch');
+    const archiveByKey=new Map<string,any>();let archiveCents=0;for(const item of items){const key=bankCheckSourceKey(item),cents=Math.round(Number(item?.amount)*100);if(!key||!Number.isSafeInteger(cents)||cents<=0||archiveByKey.has(key))throw bankSourceError('bank_payment_mismatch');archiveByKey.set(key,item);archiveCents+=cents}
+    if(archiveCents!==Math.round(Number(data.amount)*100)||!sourceRows.length)throw bankSourceError('bank_payment_mismatch');
     const seen=new Set<string>();let selectedCents=0;
-    for(const source of sourceRows){const key=clean(source?.key,180),line=source?.line||{},item=archiveByKey.get(key);if(!key.startsWith('check:')||seen.has(key)||!item||Number(line.type)!==2||!sameAmount(line.price,item.amount))throw Object.assign(new Error('bank_payment_mismatch'),{code:'bank_payment_mismatch'});seen.add(key);selectedCents+=Math.round(Number(line.price)*100);
-      const bankCode=digits(source?.bankCode,20),itemBank=digits(item?.bankNumber,20);if(!bankCode||bankCode!==itemBank||digits(line.bankBranch,30)!==digits(item?.branchNumber,30)||digits(line.bankAccount,40)!==digits(item?.accountNumber,40)||digits(line.chequeNum,40)!==digits(item?.checkNumber,80))throw Object.assign(new Error('bank_payment_mismatch'),{code:'bank_payment_mismatch'});
+    for(const source of sourceRows){const key=clean(source?.key,180),line=source?.line||{},item=archiveByKey.get(key);if(!key.startsWith('check:')||seen.has(key)||!item||Number(line.type)!==2||!sameAmount(line.price,item.amount))throw bankSourceError('bank_payment_mismatch');seen.add(key);selectedCents+=Math.round(Number(line.price)*100);
+      const bankCode=digits(source?.bankCode,20),itemBank=digits(item?.bankNumber,20);if(!bankCode||bankCode!==itemBank||digits(line.bankBranch,30)!==digits(item?.branchNumber,30)||digits(line.bankAccount,40)!==digits(item?.accountNumber,40)||digits(line.chequeNum,40)!==digits(item?.checkNumber,80))throw bankSourceError('bank_payment_mismatch');
     }
-    if(selectedCents<=0||selectedCents>Math.round(Number(data.amount)*100))throw Object.assign(new Error('bank_payment_mismatch'),{code:'bank_payment_mismatch'});
-    return data;
+    if(selectedCents<=0||selectedCents>Math.round(Number(data.amount)*100))throw bankSourceError('bank_payment_mismatch');
+    return;
   }
-  // Backward-compatible transfer validation: old cached clients may not yet send the source marker.
-  const source=sourceRows.find((row:any)=>row?.key==='transfer'),first=source?.line||input.payload?.payment?.[0];if(sourceRows.length>1||!first||Number(first.type)!==4||!sameAmount(first.price,data.amount))throw Object.assign(new Error('bank_payment_mismatch'),{code:'bank_payment_mismatch'});
-  const reference=clean(data.bank_reference,80),serial=clean(data.bank_serial,80),paymentRef=clean(first.transactionId,80);if((reference||serial)&&paymentRef&&paymentRef!==reference&&paymentRef!==serial)throw Object.assign(new Error('bank_reference_mismatch'),{code:'bank_reference_mismatch'});
-  return data;
+  const source=sourceRows.find((row:any)=>row?.key==='transfer'),first=source?.line||unmarkedPayment;if(sourceRows.length>1||!first||Number(first.type)!==4||!sameAmount(first.price,data.amount))throw bankSourceError('bank_payment_mismatch');
+  const reference=clean(data.bank_reference,80),serial=clean(data.bank_serial,80),paymentRef=clean(first.transactionId,80);if((reference||serial)&&paymentRef&&paymentRef!==reference&&paymentRef!==serial)throw bankSourceError('bank_reference_mismatch');
 }
 async function persistVerifiedBankLink(ownerId:string,row:OperationRow,{recover=true}={}){
   if(row.source_kind!=='bank')return {pending:false};
-  const {data:existing,error:readError}=await admin.from('bank_transaction_document_links').select('id,transaction_id').eq('owner_id',ownerId).eq('environment',MORNING_ENV).eq('operation_id',row.operation_id).maybeSingle();
-  if(readError||(!existing&&!recover))return {pending:true};
-  let result;
-  if(existing){
-    const {data:bank,error}=await admin.from('bank_transactions').select('handled_at').eq('owner_id',ownerId).eq('id',existing.transaction_id).maybeSingle();
+  const ids=rowBankSourceIds(row);
+  const {data:links,error:readError}=await admin.from('bank_transaction_document_links').select('id,transaction_id').eq('owner_id',ownerId).eq('environment',MORNING_ENV).eq('operation_id',row.operation_id);
+  const linked=!readError&&ids.every(id=>(links||[]).some((link:any)=>Number(link.transaction_id)===id));
+  if(readError||(!linked&&!recover))return {pending:true};
+  let recorded:any[];
+  if(linked){
+    const {data:bank,error}=await admin.from('bank_transactions').select('id,handled_at').eq('owner_id',ownerId).in('id',ids);
     if(error)return {pending:true};
-    result={link_id:existing.id,transaction_id:existing.transaction_id,handled_at:bank?.handled_at};
+    recorded=(links||[]).map((link:any)=>({link_id:link.id,transaction_id:link.transaction_id,handled_at:(bank||[]).find((item:any)=>Number(item.id)===Number(link.transaction_id))?.handled_at}));
   }else{
+    // The database links and marks every source in one transaction, or none.
     const {data,error}=await admin.rpc('record_verified_bank_morning_document',{p_owner_id:ownerId,p_operation_id:row.operation_id});
     if(error){console.error('Morning verified bank link persistence failed',row.operation_id,error.code);return {pending:true}}
-    result=Array.isArray(data)?data[0]:data;
+    recorded=Array.isArray(data)?data:data?[data]:[];
   }
-  return {pending:!result,transactionId:Number(result?.transaction_id)||Number(row.source_bank_transaction_id)||null,handledAt:result?.handled_at||null,linkId:Number(result?.link_id)||null,operationId:row.operation_id,documentId:String(row.document_id||''),documentNumber:String(row.document_number||''),documentType:Number(row.document_type)||0,documentAmount:Number(row.amount)||0,verifiedAt:row.verified_at||null};
+  const transactions=ids.flatMap(id=>recorded.filter(item=>Number(item?.transaction_id)===id).slice(0,1)
+    .map(item=>({transactionId:id,linkId:Number(item.link_id)||null,handledAt:item.handled_at||null})));
+  // The first transaction stays at the top level for clients that read only one.
+  const primary=transactions[0];
+  return {pending:!ids.length||transactions.length!==ids.length,transactionId:primary?.transactionId||ids[0]||null,handledAt:primary?.handledAt||null,linkId:primary?.linkId||null,transactions,operationId:row.operation_id,documentId:String(row.document_id||''),documentNumber:String(row.document_number||''),documentType:Number(row.document_type)||0,documentAmount:Number(row.amount)||0,verifiedAt:row.verified_at||null};
 }
 
 function candidateItems(data:any){if(Array.isArray(data?.items))return data.items;if(Array.isArray(data?.data?.items))return data.data.items;if(Array.isArray(data))return data;return[]}
@@ -546,7 +580,7 @@ async function create(ownerId:string,body:any){
   const provisionalError=await updateOperation(ownerId,input.operationId,{state:'created_unverified',document_id:doc.id,document_number:doc.number||null,allocation_number:doc.allocationNumber||null,error_code:'creation_verification_pending',error_message:'Morning returned a document ID; canonical read-back is still required'});if(provisionalError)console.error('Morning document ID persistence failed before verification',input.operationId,provisionalError);
   let detail:any;try{detail=await verifyKnownDocument(doc.id,{...row,document_id:doc.id} as OperationRow);doc=documentSummary(detail,input)}catch(error:any){if(!provisionalError){const persistError=await updateOperation(ownerId,input.operationId,{state:'created_unverified',error_code:'creation_verification_pending',error_message:clean(error?.message,500)});if(persistError)console.error('Morning verification-pending persistence failed',input.operationId,persistError)}return json({ok:false,code:'morning_creation_verification_pending',message:'Morning החזירה מזהה למסמך, אבל הקריאה החוזרת לא אימתה עדיין את פרטיו. לא יישלח מסמך נוסף; יש להשתמש ב„בדוק מצב הפקה”.',uncertain:true,known_document:true,operation_id:input.operationId,document:{id:doc.id,number:doc.number||''}},502)}
   const verifiedAt=new Date().toISOString(),persistError=await updateOperation(ownerId,input.operationId,{state:'created',document_id:doc.id,document_number:doc.number||null,allocation_number:doc.allocationNumber||null,allocation_checked_at:verifiedAt,verified_at:verifiedAt,check_payment_evidence:checkPaymentEvidence(detail,row),error_code:null,error_message:null,client_name:'',description:''});if(persistError){console.error('Morning document verified but metadata persistence failed',input.operationId,persistError);return json({ok:true,verified:true,document:doc,...debtRecoveryContract(row),local_link_pending:true,checks_registration_pending:!!row.check_intent?.length})}
-  const verifiedRow={...row,state:'created',document_id:doc.id,document_number:doc.number||null,allocation_number:doc.allocationNumber||null,verified_at:verifiedAt,source_kind:input.sourceKind,source_bank_transaction_id:input.sourceBankTransactionId} as OperationRow,bankLink=await persistVerifiedBankLink(ownerId,verifiedRow);
+  const verifiedRow={...row,state:'created',document_id:doc.id,document_number:doc.number||null,allocation_number:doc.allocationNumber||null,verified_at:verifiedAt,source_kind:input.sourceKind,source_bank_transaction_id:input.sourceBankTransactionId,additional_bank_transaction_ids:input.additionalBankTransactionIds} as OperationRow,bankLink=await persistVerifiedBankLink(ownerId,verifiedRow);
   return json({ok:true,verified:true,document:doc,...debtRecoveryContract(verifiedRow),...await checkRegistrationStatus(ownerId,verifiedRow),bank_link_pending:bankLink.pending,bank_link:bankLink.pending?null:bankLink});
 }
 // Request and response whitelists: no free-form Morning proxy and no persisted URLs.

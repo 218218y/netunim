@@ -11,6 +11,7 @@ from bank_instant_credit_name_prefix import run as bank_instant_credit_name_pref
 from check_notification_retention import run as check_notification_retention
 from notes_workbook_delete import run as notes_workbook_delete
 from checks_upgrade import run as checks_upgrade
+from morning_multiple_bank_sources_server import run as morning_multiple_bank_sources
 
 sys.path.insert(0, str(ROOT / 'tools'))
 from supabase_candidate_schema import (
@@ -343,3 +344,4 @@ print('PASS candidate migration chain: authenticated prefix replay, generic pend
 
 with IsolatedPostgres(schema_files=all_files) as db:
     checks_upgrade(db)
+    morning_multiple_bank_sources(db)

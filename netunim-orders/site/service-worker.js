@@ -1,6 +1,6 @@
 'use strict';
 const CACHE_PREFIX='orders-app-shell-';
-const CACHE='orders-app-shell-esm-642ff5cb4d26';
+const CACHE='orders-app-shell-esm-20cc82d5d452';
 const SHELL=[
   './',
   './index.html',
@@ -87,6 +87,7 @@ const SHELL=[
   './assets/js/domains/customers/morning-bank-debt-picker.js',
   './assets/js/domains/customers/morning-bank-link-form.js',
   './assets/js/domains/customers/morning-bank-links.js',
+  './assets/js/domains/customers/morning-bank-sources.js',
   './assets/js/domains/customers/morning-bank-transaction-link.js',
   './assets/js/domains/customers/morning-bank-transaction-picker.js',
   './assets/js/domains/customers/morning-catalog-evidence.js',

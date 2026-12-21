@@ -17,9 +17,11 @@ export function createMorningBankLinks({session,catalog,source,editor,toast}){
     presentation:{
       panel:()=>morningBankTransactionPickerMarkup({loading:true}),
       exists:()=>!!session.field('morningBankTransactionRows'),query:()=>session.field('morningBankTransactionSearch')?.value||'',
-      render:(rows,query,activeTransactionId)=>renderMorningBankTransactionPicker({rows,query,activeTransactionId,root:session.root()}),
-      select:transaction=>{syncMorningBankTransactionSelection({transaction,root:session.root()})},
-      blur:()=>{session.field('morningBankTransactionSearch')?.blur()},toast,
+      render:(rows,query,activeTransactionIds)=>renderMorningBankTransactionPicker({rows,query,activeTransactionIds,root:session.root()}),
+      select:(transactions,adding)=>{syncMorningBankTransactionSelection({transactions,adding,root:session.root()})},
+      focus:()=>{session.field('morningBankTransactionSearch')?.focus()},
+      // The catalog stays open while any control of its search area has focus.
+      blur:()=>{const active=session.root()?.ownerDocument.activeElement;if(active?.closest('.morning-bank-transaction-search-shell'))active.blur()},toast,
       error:error=>{console.error('Morning bank transaction picker archive refresh failed',error)},
     },
   });

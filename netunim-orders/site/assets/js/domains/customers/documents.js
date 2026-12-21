@@ -186,6 +186,8 @@ function syncBankDebtPickerSelection(){return syncMorningBankDebtPickerSelection
 function bankTransactionLinkPanel(source=activeSource){return bankTransactionLinker.panelMarkup(source)}
 function filterBankTransactionPicker(query=''){return bankTransactionLinker.filter(query)}
 function linkBankTransaction(transactionId){return bankTransactionLinker.link(transactionId,{blocked,busy:createBusy})}
+function addBankTransactionLink(){return bankTransactionLinker.add({blocked,busy:createBusy})}
+function unlinkBankTransaction(transactionId){return bankTransactionLinker.unlink(transactionId,{blocked,busy:createBusy})}
 function clearBankTransactionLink(){return bankTransactionLinker.clear({blocked,busy:createBusy})}
 
 function formBody(d,type,dateEditorMarkup,{source=activeSource}={}){
@@ -310,7 +312,16 @@ function settleVerifiedRecovery(operationId,result,{serverLinkPending=false}={})
   const durable=morningVerifiedApplicationDurable(result),recoveryCleared=durable&&!serverLinkPending?clearRecoveryContext(operationId):false;
   return {durable,recoveryCleared,blocked:!durable||serverLinkPending||!recoveryCleared};
 }
-function notifyBankVerified(context,bankLink){if(context?.sourceKind!=='bank'||!context.bankTransactionId||!bankLink||bankLink.pending===true)return;try{onBankDocumentVerified(Number(context.bankTransactionId),bankLink)}catch(error){console.error('Bank Morning local projection update failed',error)}}
+function notifyBankVerified(context,bankLink){
+  if(context?.sourceKind!=='bank'||!context.bankTransactionId||!bankLink||bankLink.pending===true)return;
+  try{
+    onBankDocumentVerified(Number(context.bankTransactionId),bankLink);
+    // The server confirms every transaction of the document, each with its own evidence.
+    for(const {transactionId,linkId,handledAt} of bankLink.transactions??[]){
+      if(transactionId!==Number(context.bankTransactionId))onBankDocumentVerified(transactionId,{...bankLink,transactionId,linkId,handledAt});
+    }
+  }catch(error){console.error('Bank Morning local projection update failed',error)}
+}
 
 async function mountMorningConnectionStatus(){
   const panel=modalSession.element?.closest('#modal'),heading=panel?.querySelector('.modal-head h3');if(!heading||!panel.querySelector('.morning-document-dialog'))return;
@@ -375,6 +386,8 @@ return {
   debtNote:(...args)=>debtDetails&&editCommand(debtDetails.command,args),
   filterBankDebtPicker:(...args)=>editCommand(filterBankDebtPicker,args),
   linkBankTransaction:(...args)=>editCommand(linkBankTransaction,args),
+  addBankTransactionLink:(...args)=>editCommand(addBankTransactionLink,args),
+  unlinkBankTransaction:(...args)=>editCommand(unlinkBankTransaction,args),
   clearBankTransactionLink:(...args)=>editCommand(clearBankTransactionLink,args),
   filterBankTransactionPicker:(...args)=>editCommand(filterBankTransactionPicker,args),
   addMorningPayment:(...args)=>editCommand(command,[addMorningPayment,args]),
