@@ -34,7 +34,7 @@ test('setup writes its draft and retains drive consent without altering live con
  assert.equal((await live.loadConfig()).allowDriveRoots,false);
  assert.equal(await fs.readFile(live.paths.CONFIG_PATH,'utf8'),original);
 });
-function nodeFixture({pointer='node-v24.22.2-win-x64-20261015-000000-1-1234abcd',version=BRIDGE_NODE_VERSION,missing=false,actual,readError=false}={},factory=createBridgeRuntimeFiles){
+function nodeFixture({pointer='node-v24.24.0-win-x64-20261015-000000-1-1234abcd',version=BRIDGE_NODE_VERSION,missing=false,actual,readError=false}={},factory=createBridgeRuntimeFiles){
  const root=path.resolve('synthetic-runtime'),expected=path.join(root,pointer,'node.exe'),reads=[];
  const runtime=factory({root,host:{platform:'win32',versions:{node:version},execPath:actual||expected},syncFiles:{existsSync:()=>!missing,readFileSync:file=>{reads.push(file);if(readError)throw Error('no pointer');return file.endsWith('node-runtime.txt')?'\uFEFF'+pointer+'\n':Buffer.from('unreviewed executable')}}});
  return {runtime,reads};

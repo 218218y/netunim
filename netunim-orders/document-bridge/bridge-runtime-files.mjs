@@ -18,7 +18,7 @@ const LOG_PATH=path.join(APP_ROOT,'bridge.log');
 const SUMMARY_PATH=path.join(APP_ROOT,'INSTALLATION-LOG.txt');
 const NODE_RUNTIME_POINTER_PATH=path.join(APP_ROOT,'node-runtime.txt');
 
-const PRIVATE_NODE_RUNTIME_PATTERN=/^node-v24\.22\.2-win-x64-[0-9]{8}-[0-9]{6}-[0-9]+-[0-9a-f]{8}$/i;
+const PRIVATE_NODE_RUNTIME_PATTERN=/^node-v24\.24\.0-win-x64-[0-9]{8}-[0-9]{6}-[0-9]+-[0-9a-f]{8}$/i;
 async function ensureRoot(){await fs.mkdir(APP_ROOT,{recursive:true})}
 const auditLog=createPrivateAuditLog({root:APP_ROOT,files:fs});
 const appendLog=auditLog.append;

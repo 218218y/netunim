@@ -8,7 +8,7 @@ Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$version = '24.22.2'
+$version = '24.24.0'
 $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
 if ($arch -ne 'x64') { throw "Unsupported Windows architecture for pinned Bridge Node runtime: $arch" }
 
@@ -16,8 +16,8 @@ $asset = "node-v$version-win-x64.zip"
 $runtimePrefix = "node-v$version-win-x64-"
 $pointerPath = Join-Path $AppRoot 'node-runtime.txt'
 $downloadUrl = "https://nodejs.org/download/release/v$version/$asset"
-$expectedArchiveSha256 = 'ca1bff5d8ead13c9f2ea404a176db46bd430704d5b5113734049fa365e7799e2'
-$expectedNodeSha256 = '1c331340fa6cac5e4294725959070a143fa0507195a78ad77eed7943f719aac9'
+$expectedArchiveSha256 = '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc'
+$expectedNodeSha256 = '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e'
 $logPath = Join-Path $AppRoot 'install-node.log'
 
 function Write-InstallLog([string]$Message) {

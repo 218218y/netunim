@@ -7,12 +7,12 @@
     "libc": "glibc"
   },
   "npmClosureSha256": "be6a79917d4259517003edb9c5c57be5e681e18e03f09e62e805a64c8d7de14e",
-  "configSemanticSha256": "07fe01a8ca6f4de72c828c3ed0f26bcc13754522ba2c10cbca1aa58c1ca542a9",
+  "configSemanticSha256": "a06070997ddc08a8932355a46efbc221e57bd82160e86dad67d7850bf5a92e69",
   "node": {
-    "version": "24.22.2",
-    "file": "node/node-v24.22.2-linux-x64.tar.xz",
-    "url": "https://nodejs.org/dist/v24.22.2/node-v24.22.2-linux-x64.tar.xz",
-    "sha256": "48cc0e21e048790e54c0cf5749c2725005313d652651c40b7a21feb9697aaf75"
+    "version": "24.24.0",
+    "file": "node/node-v24.24.0-linux-x64.tar.xz",
+    "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz",
+    "sha256": "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17"
   },
   "npm": [
     {
