@@ -39,7 +39,7 @@ test('Windows sign-in launcher runs without a console, retries a failure, and re
   const stop=path.join(appRoot,'finish-test');
   const log=path.join(appRoot,'autostart.log');
   const launcher=path.join(setup,'BankBridgeStartup.exe');
-  const runtime='node-v24.22.2-win-x64-20261120-000000-1-aabbccdd';
+  const runtime='node-v24.24.0-win-x64-20261120-000000-1-aabbccdd';
   const node=path.join(appRoot,runtime,'node.exe');
   let result;
   try{

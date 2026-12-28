@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import http.client
 import json
+from io import BytesIO
 import os
 from pathlib import Path
 import re
@@ -47,21 +48,33 @@ with tempfile.TemporaryDirectory(prefix='bridge-upgrade-', dir=ROOT / '.work') a
         reserved.bind(('127.0.0.1', 0))
         port = reserved.getsockname()[1]
     report['disposablePort'] = port
-    private_name = 'node-v24.22.2-win-x64-20261022-000000-1-1234abcd'
-    private = app / private_name
-    private.mkdir()
-    with zipfile.ZipFile(SOURCE / 'node-v24.22.2-win-x64.zip') as archive:
-        binary = archive.read('node-v24.22.2-win-x64/node.exe')
-    expected = re.search(r"BRIDGE_NODE_WIN_X64_SHA256='([a-f0-9]+)'", (SOURCE / 'lib.mjs').read_text(encoding='utf8')).group(1)
-    assert sha(binary) == expected
-    executable = private / 'node.exe'
-    executable.write_bytes(binary)
-    (app / 'node-runtime.txt').write_text(private_name, encoding='utf8')
+    executables = {}
+    pointer = app / 'node-runtime.txt'
+
+    def prepare_node(runtime, lib, revision):
+        version = re.search(rb"BRIDGE_NODE_VERSION='([0-9.]+)'", lib).group(1).decode()
+        expected = re.search(rb"BRIDGE_NODE_WIN_X64_SHA256='([a-f0-9]{64})'", lib).group(1).decode()
+        archive_root = f'node-v{version}-win-x64'
+        private = app / f'{archive_root}-20261022-000000-1-1234abcd'
+        executable = private / 'node.exe'
+        if not executable.exists():
+            archive_name = archive_root + '.zip'
+            data = git('show', revision + ':' + PREFIX + archive_name) if revision else (SOURCE / archive_name).read_bytes()
+            with zipfile.ZipFile(BytesIO(data)) as archive:
+                binary = archive.read(archive_root + '/node.exe')
+            assert sha(binary) == expected
+            private.mkdir()
+            executable.write_bytes(binary)
+        assert sha(executable.read_bytes()) == expected
+        executables[runtime] = executable
+        return version, expected
+
+    def select_node(runtime):
+        pointer.write_text(executables[runtime].parent.name, encoding='utf8')
+
     fake_es = app / 'not-everything.exe'
-    shutil.copyfile(executable, fake_es)
     env = {**os.environ, 'NETUNIM_DOCUMENT_BRIDGE_HOME': str(app),
            'NETUNIM_EVERYTHING_ES_PATH': str(fake_es), 'NETUNIM_EVERYTHING_EXE_PATH': str(fake_es)}
-    report['privateNodeSha256'] = sha(binary)
     report['portSubstitution'] = 'Only the disposable lib.mjs BRIDGE_PORT was changed.'
     report['currentSource'] = git('rev-parse', 'HEAD').decode().strip()
     report['dirty'] = bool(git('status', '--porcelain').strip())
@@ -77,7 +90,7 @@ with tempfile.TemporaryDirectory(prefix='bridge-upgrade-', dir=ROOT / '.work') a
             connection.close()
 
     def command(runtime, *args, success=True):
-        result = subprocess.run([str(executable), str(runtime / 'server.mjs'), *args],
+        result = subprocess.run([str(executables[runtime]), str(runtime / 'server.mjs'), *args],
                                 env=env, cwd=app, capture_output=True, timeout=20,
                                 creationflags=subprocess.CREATE_NO_WINDOW)
         if success:
@@ -93,7 +106,7 @@ with tempfile.TemporaryDirectory(prefix='bridge-upgrade-', dir=ROOT / '.work') a
         return result.returncode
 
     def start(runtime):
-        child = subprocess.Popen([str(executable), str(runtime / 'server.mjs')],
+        child = subprocess.Popen([str(executables[runtime]), str(runtime / 'server.mjs')],
                                  env=env, cwd=app, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                  creationflags=subprocess.CREATE_NO_WINDOW)
         children.append(child)
@@ -132,6 +145,10 @@ with tempfile.TemporaryDirectory(prefix='bridge-upgrade-', dir=ROOT / '.work') a
                 sources = {path.name: path.read_bytes() for path in SOURCE.glob('*.mjs')}
             original_lib = sources['lib.mjs']
             assert f'BRIDGE_VERSION={version};'.encode() in original_lib
+            node_version, node_sha = prepare_node(runtime, original_lib, revision)
+            select_node(runtime)
+            if not fake_es.exists():
+                shutil.copyfile(executables[runtime], fake_es)
             assert original_lib.count(b'BRIDGE_PORT=8766;') == 1
             sources['lib.mjs'] = original_lib.replace(b'BRIDGE_PORT=8766;', f'BRIDGE_PORT={port};'.encode())
             for name, data in sources.items():
@@ -140,6 +157,7 @@ with tempfile.TemporaryDirectory(prefix='bridge-upgrade-', dir=ROOT / '.work') a
                 installation_id = secrets.token_hex(16)
                 (runtime / 'installation-id.txt').write_text(installation_id, encoding='ascii')
             stage = {'version': int(version), 'revision': revision or report['currentSource'],
+                     'nodeVersion': node_version, 'privateNodeSha256': node_sha,
                      'originalLibSha256': sha(original_lib), 'modules': len(sources),
                      'stagedModulesSha256': sha(b''.join(name.encode()+b'\0'+sources[name] for name in sorted(sources)))}
             command(runtime, '--init')
@@ -179,11 +197,12 @@ with tempfile.TemporaryDirectory(prefix='bridge-upgrade-', dir=ROOT / '.work') a
 
         # Reopen the previous runtime against the same disposable data root.
         registry_before = {file.name: sha(file.read_bytes()) for file in (app / 'pairing-v1').glob('*') if file.is_file()}
+        select_node(rollback_runtime)
         restored, health = start(rollback_runtime)
         assert health['version'] == rollback_version
         assert sha((app / 'bridge-token.txt').read_bytes()) == token_digest
         assert sha((app / 'config.json').read_bytes()) == config_digest
-        command(runtime, '--stop-existing')
+        command(rollback_runtime, '--stop-existing')
         restored.communicate(timeout=10)
         assert restored.returncode == 0
         assert {file.name: sha(file.read_bytes()) for file in (app / 'pairing-v1').glob('*') if file.is_file()} == registry_before
