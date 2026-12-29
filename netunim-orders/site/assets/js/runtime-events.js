@@ -1,10 +1,12 @@
 import {createOrdersConnectivityRuntime} from './connectivity.js';
 import {bindBackdropDismissal} from './shared/events.js';
+import {handleSupplierAmountClick} from './ui/supplier-amount-selection.js';
 import {$} from './state/constants.js';
 
 // Browser lifecycle wiring lives outside the composition root so main.js only composes domain ports.
 export function bindOrdersRuntimeEvents({uiModal,uiNavigation,domainsSuppliersNavigation,cloudAuth,uiStatus,checksRuntime,tab,session,storageRecovery,recoverPendingMorningOperation,financeRuntime,stateSnapshots,syncDocument,uiFolders,uiAlertCenter,uiTabGuard,storageV2=null,sharedChecksV2=null}){
   bindBackdropDismissal($('#modalBackdrop'),()=>uiModal.dismissModal());
+  document.addEventListener('click',handleSupplierAmountClick,true);
   document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>uiNavigation.switchView(button.dataset.view)));
   const connectivity=createOrdersConnectivityRuntime({
     access:{primary:()=>tab.primaryTab,blocked:()=>session.storageProtocolBlocked||!storageRecovery.isReady()||session.syncCapabilitiesChecking||!!session.syncCapabilitiesError,authenticated:()=>!!cloudAuth.loadSession()},

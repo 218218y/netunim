@@ -529,6 +529,13 @@ td.tri-status-no{background:var(--status-bad-strong)!important}td.tri-status-yes
 .supplier-view-shell .view-scroll{overflow:hidden;scrollbar-gutter:auto}
 .supplier-view-shell .supplier-table-panel{height:100%;min-height:0;display:flex;flex-direction:column}
 .supplier-view-shell .supplier-table-panel .table-wrap{flex:1 1 auto;min-height:0;max-height:none}
+.supplier-data-table td[data-supplier-agorot]{cursor:cell;user-select:none}
+.supplier-data-table td.amount-selected{background:#e2f2ff!important;outline:2px solid #246b98;outline-offset:-2px}
+.supplier-selection-total:not([hidden]){
+  display:flex;flex:none;align-items:center;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;
+  padding:9px 16px;background:#edf7ff;border-top:1px solid #a3cae5;color:#174b70;font-size:13px;font-weight:700;
+}
+.supplier-selection-total bdi{display:inline-block;margin-inline:6px;font-size:18px;font-variant-numeric:tabular-nums}
 .warehouse-view-shell .view-scroll{scrollbar-gutter:auto}
 .warehouse-view-shell .view-scroll::-webkit-scrollbar{width:8px;height:8px}
 .customers-view .view-scroll{overflow:hidden;scrollbar-gutter:auto;display:flex;flex-direction:column}

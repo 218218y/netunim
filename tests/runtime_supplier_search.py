@@ -3,9 +3,10 @@ from browser_harness import BrowserSession, ROOT
 
 with BrowserSession(ROOT/'netunim-orders/site', 'supplier-search') as browser:
     result = browser.evaluate("""(async()=>{
+      const {money}=await import('./assets/js/core/money.js');
       state=normalizeState({suppliers:[{id:'S',name:'Office Supplier',active:true}],transactions:[
         {id:'A',supplierId:'S',sequence:1,action:'Office Supplies',debit:100,note:'ציוד',supplied:false,yearEnd:2025},
-        {id:'B',supplierId:'S',sequence:2,action:'Other Goods',debit:20,supplied:false},
+        {id:'B',supplierId:'S',sequence:2,action:'Other Goods',debit:20,credit:5.25,supplied:false},
       ]});
       const head=await mainStorageV2.cloudState();
       await mainStorageV2.replaceLocalAuthoritativeState(state,{boundaryId:'supplier-search-fixture',expectedSeq:head.seq});
@@ -23,8 +24,32 @@ with BrowserSession(ROOT/'netunim-orders/site', 'supplier-search') as browser:
         if(searchText!==value)throw Error('deferred input did not commit');
         return JSON.stringify({rows:visible(),summary:summary()});
       };
+      const bar=document.querySelector('.supplier-selection-total');
+      const select=cell=>cell.dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}));
+      const checkSelection=(count,total)=>{
+        const selected=document.querySelectorAll('.amount-selected');
+        if(selected.length!==count||!!bar.offsetHeight!==!!count)throw Error('wrong selection visibility or count: '+count);
+        if(count&&bar.querySelector('bdi').textContent!==money(total))throw Error('wrong selection total: '+bar.textContent);
+        if(count&&getComputedStyle(selected[0]).outlineStyle!=='solid')throw Error('missing cell highlight');
+      };
+      const debitA=originalA.querySelector('.col-money b'),creditB=originalB.querySelector('.col-money.goodtext');
+      const beforeSelection=JSON.stringify(state.transactions);
+      select(originalA.querySelector('.col-money.goodtext'));checkSelection(0);
+      select(debitA);select(originalB.querySelector('.col-money.badtext'));checkSelection(2,120);
+      select(creditB);checkSelection(3,125.25);
+      select(originalB.querySelector('.col-balance'));checkSelection(4,10.50);
+      select(creditB);checkSelection(3,5.25);
+      document.dispatchEvent(new KeyboardEvent('keyup',{key:'Control',bubbles:true}));checkSelection(3,5.25);
+      document.body.click();checkSelection(0);
+      select(originalA.querySelector('.col-balance'));checkSelection(1,-100);
+      select(debitA);checkSelection(2,0);
+      select(debitA);select(originalA.querySelector('.col-balance'));checkSelection(0);
+      select(debitA);debitA.click();checkSelection(0);
+      if(JSON.stringify(state.transactions)!==beforeSelection||supplierBulkSelected.size)throw Error('amount selection changed ledger or bulk selection');
+      select(creditB);
       // Single-supplier search excludes the supplier's own name, as does its DOM index.
       const reference=await query('office');
+      checkSelection(0);
       await query('');
       if(document.querySelector('tr[data-tx-id="A"]')!==originalA||document.querySelector('tr[data-tx-id="B"]')!==originalB)throw Error('filter recreated rendered row nodes');
       if(draft.value!=='UNSAVED retained draft'||state.transactions.find(row=>row.id==='B').note)throw Error('filter lost or persisted an unsaved row draft');

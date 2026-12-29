@@ -1,5 +1,6 @@
 import { esc } from '../../core/values.js';
 import { money } from '../../core/money.js';
+import { clearSupplierAmountSelection } from '../../ui/supplier-amount-selection.js';
 import { ALL_SUPPLIERS_ID, validSupplierYear, transactionFinancialStatsData, supplierRenderModelData, supplierViewRowsData } from './model.js';
 import { $ } from '../../state/constants.js';
 import { getSupplierYearDefault } from '../../state/contexts.js';
@@ -29,6 +30,13 @@ export function inlineTri(t, field, label, { readOnly = false } = {}) {
         `<button class="${noClass}" data-action="set-inline-tri-2" data-click-arg0="${esc(t.id)}" data-click-arg1="${esc(field)}">לא</button></div>`;
 }
 
+function supplierMoneyCell(classes, value, readOnly) {
+    if (value == null) return `<td class="money ${classes}"></td>`;
+    const agorot = Math.sign(value) * Math.round((Math.abs(value) + Number.EPSILON) * 100);
+    const attributes = readOnly ? '' : ` data-supplier-agorot="${agorot}" title="Ctrl + לחיצה להוספה לסכום או להסרה ממנו"`;
+    return `<td class="money ${classes}"${attributes}><b>${money(value)}</b></td>`;
+}
+
 export function supplierTransactionCells(t, balance, { assignedYear = null, supplierName = '', carry = false, readOnly = false, boundaryTarget = false } = {}) {
     const boundaryYear = validSupplierYear(t.yearEnd);
     const yearTag = boundaryTarget ? '' : carry ? `<span class="year-tag carry">פתוח מ־${esc(assignedYear)}</span>` : boundaryYear !== null ? `<span class="year-tag">סוף ${esc(boundaryYear)}</span>` : '';
@@ -37,9 +45,9 @@ export function supplierTransactionCells(t, balance, { assignedYear = null, supp
         `${supplierName ? `<td class="col-supplier"><span class="supplier-row-name">${esc(supplierName)}</span></td>` : ''}` +
         `<td class="col-invoice ${triStatusClass(t.invoiceReceived)}">${inlineTri(t, 'invoiceReceived', 'חשבונית התקבלה', { readOnly })}</td>` +
         `<td class="col-action"><div class="action-text">${esc(t.action || '')}${yearTag}${targetTag}</div>${t.correction ? '<div class="badge red correction-badge">תיקון ייבוא</div>' : ''}</td>` +
-        `<td class="money col-money badtext">${t.debit ? `<b>${money(t.debit)}</b>` : ''}</td>` +
-        `<td class="money col-money goodtext">${t.credit ? `<b>${money(t.credit)}</b>` : ''}</td>` +
-        `<td class="money col-balance ${balance < 0 ? 'badtext' : 'goodtext'}"><b>${money(balance)}</b></td>` +
+        supplierMoneyCell('col-money badtext', t.debit || null, readOnly) +
+        supplierMoneyCell('col-money goodtext', t.credit || null, readOnly) +
+        supplierMoneyCell(`col-balance ${balance < 0 ? 'badtext' : 'goodtext'}`, balance, readOnly) +
         `<td class="col-status ${triStatusClass(t.signed)}">${inlineTri(t, 'signed', 'חתום', { readOnly })}</td>` +
         `<td class="col-status ${triStatusClass(t.supplied)}">${inlineTri(t, 'supplied', 'סופק', { readOnly })}</td>`;
 }
@@ -238,13 +246,15 @@ export function createDomainsSuppliersView({ model, supplierUi, mountViewLayout,
                 `<b class="badtext" data-supplier-summary="debit">${money(financial.debit)}</b></div><div><span>סה״כ זכות</span><b class="goodtext" data-supplier-summary="credit">${money(financial.credit)}</b></div><div><span>סה״כ יתרה</span><b class="` +
                 `${esc(financial.net < 0 ? 'badtext' : 'goodtext')}" data-supplier-summary="net">${money(financial.net)}</b></div>`
             ) +
-            `</div></section></div></div>`);
+            `</div></section></div>` +
+            `<div id="supplierSelectionTotal" class="supplier-selection-total" role="status" aria-atomic="true" hidden><span></span><strong>סה״כ מסומן <bdi dir="ltr"></bdi></strong></div></div>`);
         mountViewLayout({ headCount: 1, className: 'supplier-view-shell' });
         filterSupplierSearch(supplierUi.searchText, state);
         syncSupplierBulkUi();
         restoreSupplierViewport(viewport, viewKey, scrollMode);
     }
     function filterSupplierSearch(value, state) {
+        clearSupplierAmountSelection();
         const rows = $('#main')?.querySelectorAll('tbody tr[data-search]') ?? [];
         if (supplierUi.supplierMoveTargetId) {
             rows.forEach(row => row.hidden = false);
