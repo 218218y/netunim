@@ -63,8 +63,8 @@ for(const site of ['kupa','orders'])test(`${site} bank table distinguishes unkno
     :createDomainsFinanceView({ui:{},controller:{snapshot:()=>({bank:{feed},kupa:state})},dateEditorMarkup:()=>''});
   view.setBankSearch('');
   assert.match(region.innerHTML,/סכום לא ידוע/);
-  assert.match(region.innerHTML,/bank-transaction-money credit">[^<]*0[^<]*₪/);
-  assert.match(region.innerHTML,/bank-transaction-money debit">[^<]*25[^<]*₪/);
+  assert.match(region.innerHTML,/bank-transaction-money credit" data-amount-agorot="0"[^>]*>[^<]*0[^<]*₪/);
+  assert.match(region.innerHTML,/bank-transaction-money debit" data-amount-agorot="2500"[^>]*>[^<]*25[^<]*₪/);
   for(const balance of absent){
     feed.balance=balance;
     view.setBankSearch('');

@@ -6,7 +6,7 @@ import {createDomainsSuppliersBulk} from '../domains/suppliers/bulk.js';
 import {createDomainsSuppliersView} from '../domains/suppliers/view.js';
 import {createDomainsSuppliersEditor} from '../domains/suppliers/editor.js';
 import {createSuppliersActions} from '../ui/action-packs/suppliers.js';
-import {clearSupplierAmountSelection} from '../ui/supplier-amount-selection.js';
+import {clearAmountSelection} from '../shared/amount-selection.js';
 
 // Selectors are available before the shell exists. UI controllers are bound once
 // after navigation, modal and persistence exist, before any render or startup.
@@ -55,7 +55,7 @@ export function createOrdersSuppliersRuntime({model,supplierUi,ui}){
       confirmDialog:(...args)=>uiModal.confirmDialog(...args),
     });
     const view=createDomainsSuppliersView({
-      clearSupplierAmountSelection,
+      clearSupplierAmountSelection:clearAmountSelection,
       model,supplierUi,mountViewLayout:(...args)=>uiLayout.mountViewLayout(...args),
       orderedSuppliers:selectors.orderedSuppliers,
       captureSupplierViewport:(...args)=>uiLayout.captureSupplierViewport(...args),

@@ -12,6 +12,7 @@ export function createCashActions({ domainsCashController, domainsCashEditor, do
     'open-cash-modal-2': (element, event) => { return openCashModal(element.dataset.clickArg0); },
     'open-right-modal': (element, event) => { return openRightModal(); },
     'open-right-modal-2': (element, event) => { return openRightModal(element.dataset.clickArg0); },
+    'reset-cash-ledger': (element) => domainsCashController.resetLedger(element.dataset.clickArg0),
     'set-rights-last-calculated-date': (element, event) => { return setRightsLastCalculatedDate(element.value); },
   };
 }

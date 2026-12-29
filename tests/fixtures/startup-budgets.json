@@ -1,12 +1,12 @@
 {
   "graph": {
     "kupa": {
-      "modules": 317,
-      "sourceBytes": 2000000
+      "modules": 318,
+      "sourceBytes": 2004000
     },
     "orders": {
       "modules": 415,
-      "sourceBytes": 2692000
+      "sourceBytes": 2695000
     }
   },
   "milliseconds": {

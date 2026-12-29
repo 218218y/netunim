@@ -1,7 +1,7 @@
 import {esc,uid} from '../../core/values.js';
 import {todayISO} from '../../core/dates.js';
 import {wholeMoney,decimalMoney} from '../../core/money.js';
-import {applyLedgerTypeSign,ledgerEditorAmount,ledgerTypeLabel,ledgerTypeOptions,ledgerTypePolarity} from './model.js';
+import {applyLedgerTypeSign,ledgerEditorAmount,ledgerTypeLabel,ledgerTypeOptions,ledgerTypePolarity,OPENING_BALANCE_TYPE} from './model.js';
 
 function amountCue(collection,type){
   const operationLabel=ledgerTypeLabel(collection,type)||String(type||''),polarity=ledgerTypePolarity(type);
@@ -34,9 +34,9 @@ function ledgerModal(collection,id,labels){
   bindAmountCue(collection);armModalDraftGuard()
 }
 function saveLedger(collection,id,labels){
-  const amountParser=labels.supportsCents===true?decimalMoney:wholeMoney,type=document.getElementById('mType').value,parsedAmount=amountParser(document.getElementById('mAmount').value),existing=id?model.state[collection].find(x=>x.id===id):null;
+  const amountParser=labels.supportsCents===true?decimalMoney:wholeMoney,type=document.getElementById('mType').value,amountInput=document.getElementById('mAmount').value,parsedAmount=amountParser(amountInput),existing=id?model.state[collection].find(x=>x.id===id):null;
   const rec={id:id||uid(labels.idPrefix),date:document.getElementById('mDate').value,type,description:document.getElementById('mDesc').value.trim(),amount:applyLedgerTypeSign(type,parsedAmount),note:String(existing?.note||'')};
-  if(!rec.date||!rec.amount)return toast('יש למלא תאריך וסכום');
+  if(!rec.date||(!rec.amount&&!(type===OPENING_BALANCE_TYPE&&amountInput!=='')))return toast('יש למלא תאריך וסכום');
   if(id)model.state[collection][model.state[collection].findIndex(x=>x.id===id)]=rec;else model.state[collection].push(rec);
   closeModal(true);saveState(labels.savedMessage,{domains:[collection],operations:[{type:'put',collection,id:rec.id,mode:id?'replace':'insert',index:model.state[collection].findIndex(row=>row.id===rec.id),record:rec}]});renderCash()
 }

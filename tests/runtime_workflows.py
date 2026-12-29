@@ -20,6 +20,8 @@ helpers=r"""
    await waitFor(()=>!backdrop.classList.contains('open'),'Styled confirmation did not settle');
  };
  const assert=(v,m)=>{if(!v)throw new Error(m)};
+ const ctrlClick=e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}));
+ const selectedAmount=()=>Number(element('[data-amount-selection-total]:not([hidden]) bdi').textContent.replace(/[^\d.-]/g,''));
  const saveModal=()=>{const b=document.querySelector('#modal [data-modal-save],#modal .btn.primary');if(!b)throw new Error('Missing save');b.click()};
  Object.defineProperty(navigator,'onLine',{value:false,configurable:true});
 """
@@ -60,9 +62,13 @@ flows={
  element('.check-bank-activity-item summary').click();assert(document.querySelectorAll('.check-bank-activity-timeline li').length===31,'The grouped cheque keeps its meaningful internal timeline');
  const originalCheckStatus=quiet.status;quiet.status='הופקד - במעקב';ui.checkTab='open';ui.checkSearchValue='';
  state.checks.push({...quiet,id:'future-total',name:'Future total only',amount:4230,status:'בקופה',bankMatch:undefined,bankHistory:[]});renderChecks();
+ ctrlClick(element('#checkGroups [data-bulk-id="'+quiet.id+'"] [data-amount-agorot]'));
+ ctrlClick(element('#checkGroups [data-bulk-id="future-total"] [data-amount-agorot]'));
+ assert(selectedAmount()===4430,'cheque selection sums both rows regardless of status');
  assert(Number(element('#checksGrandTotal b').textContent.replace(/[^\d.]/g,''))===4230,'All-tab total excludes deposited cheques: '+element('#checksGrandTotal').textContent+' '+JSON.stringify({tab:ui.checkTab,account:ui.checkAccount,year:ui.checkYear,rows:state.checks.map(c=>({id:c.id,status:c.status,amount:c.amount,account:c.account}))}));
  assert(document.querySelectorAll('[data-check-summary-status]').length===2,'Monthly summary separates deposited and future cheques');
  renderChecksSearch('Future total only');assert(Number(element('#checksGrandTotal b').textContent.replace(/[^\d.]/g,''))===4230,'Search preserves future-only total');
+ assert(!document.querySelector('.amount-selected, [data-amount-selection-total]:not([hidden])'),'cheque search clears the old amount selection');
  renderChecksSearch('');state.checks=state.checks.filter(c=>c.id!=='future-total');renderChecks();
  const beforeRemoval=quiet.bankHistory.length;element('[data-click-arg2="remove"]').click();await saved();assert(state.checks[0].bankHistory.length<beforeRemoval&&state.checks.length===1,'Grouped notification removal retains the cheque: '+JSON.stringify({beforeRemoval,length:state.checks[0].bankHistory.length,requests:state.checks[0].bankHistoryDismiss}));
  assert(state.checks[0].bankHistoryDismiss.length>=30,'Grouped removal persists all visible cheque notification requests');
@@ -71,10 +77,33 @@ flows={
 
 
  setPage('cash');click('open-cash-modal-2');element('[data-modal-delete]').click();await acceptStyledConfirm();await saved();assert(state.cash.length===0,'cash delete');
+ const addLedger=async(actionName,type,amount,description)=>{
+   click(actionName);fill({mType:type,mDate:'2026-08-27',mDesc:description,mAmount:String(amount)});saveModal();await mainStorageV2.commitPromise;
+ };
+ await addLedger('open-cash-modal','הכנסה',35000,'cash before reset');
+ await addLedger('open-cash-modal','הוצאה',1000,'cash offset');
+ await addLedger('open-right-modal','הכנסה',25.10,'rights before reset');
+ await addLedger('open-right-modal','הוצאה',25.10,'rights offset');
+ const reset=collection=>element('[data-action="reset-cash-ledger"][data-click-arg0="'+collection+'"]').click();
+ const rightsBefore=JSON.stringify(state.rights);
+ const headBeforeCancel=(await mainStorageV2.cloudState()).seq;
+ reset('cash');
+ assert(element('#confirmMessage').textContent.includes('34,000')&&state.cash.length===2,'reset previews the balance before modifying cash');
+ element('#confirmCancel').click();await saved();
+ assert(state.cash.length===2&&(await mainStorageV2.cloudState()).seq===headBeforeCancel,'cancel leaves the cash journal intact');
+ const search=element('[data-input="cash-search"]');
+ search.value='cash before reset';search.dispatchEvent(new Event('input',{bubbles:true}));
+ await waitFor(()=>document.querySelectorAll('.cash-ledger-cash [data-amount-agorot]').length===1,'cash search did not filter rows');
+ reset('cash');await acceptStyledConfirm();await mainStorageV2.commitPromise;
+ assert(state.cash.length===1&&state.cash[0].amount===34000&&JSON.stringify(state.rights)===rightsBefore,'cash reset includes hidden rows and leaves rights alone');
+ assert(element('.cash-ledger-cash .cash-col-description b').textContent==='יתרת פתיחה-איפוס','opening balance appears after reset while search was active');
+ reset('rights');await acceptStyledConfirm();await mainStorageV2.commitPromise;
+ assert(state.rights.length===1&&state.rights[0].amount===0&&state.cash[0].amount===34000,'rights reset retains a zero opening and leaves cash alone');
  await Promise.all([mainStorageV2.commitPromise,sharedChecksV2.commitPromise]);
  const savedMain=(await mainStorageV2.recover()).state;
  const savedShared=(await sharedChecksV2.recover()).state;
- assert(savedMain.cash.length===0&&savedMain.expenses.length===1,'actual offline Main V2 journal');
+ assert(savedMain.cash.length===1&&savedMain.cash[0].amount===34000&&savedMain.cash[0].description==='יתרת פתיחה-איפוס','cash opening balance survives offline Main V2 journal recovery');
+ assert(savedMain.rights.length===1&&savedMain.rights[0].amount===0&&savedMain.rights[0].description==='יתרת פתיחה-איפוס'&&savedMain.expenses.length===1,'rights opening balance and unrelated expenses survive journal recovery');
  assert(savedShared.checks.length===1,'actual offline Shared Checks V2 journal');
  assert(!localStorage.getItem('kupa.browser.state.v1'),'no V1 browser snapshot');
  assert(!localStorage.getItem('kupa.shared.checks.pending.v1'),'no V1 Shared Checks outbox');
@@ -120,6 +149,8 @@ flows={
  const partialAmount=debtRow(partialDebt).querySelector('.customer-debt-amount');
  assert(getComputedStyle(partialAmount).backgroundColor===getComputedStyle(suppliedAmount).backgroundColor&&partialAmount.querySelector('b').textContent.includes('1,250')&&debtRow(partialDebt).querySelector('.debt-partial-chip'),'Partly paid delivery has the supplied debt background and its own remaining balance and partial status');
  assert(urgentAmount.classList.contains('is-urgent')&&getComputedStyle(urgentAmount).backgroundColor===getComputedStyle(suppliedAmount).backgroundColor,'Urgent amount has the supplied unpaid red background');
+ ctrlClick(partialAmount);ctrlClick(urgentAmount.querySelector('b'));
+ assert(selectedAmount()===2750,'customer selection adds the displayed remaining debt and another amount');
  assert(urgencyButton(urgentDebt).getAttribute('aria-pressed')==='true','Urgency button stays pressed');
  element('.customer-debt-amount [data-action="open-debt-urgency"][data-click-arg0="'+urgentDebt+'"]').click();
  assert(element('#debtUrgencyNote').value==='Call <customer> & confirm','Amount warning opens the original urgency note');

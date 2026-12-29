@@ -1,3 +1,4 @@
+import {amountSelectionAttr, amountSelectionTotalMarkup} from '../../shared/amount-selection.js';
 import {createAmountRangeMatcher,amountRangeMarkup} from '../../shared/search.js';
 import {financeSyncProgressMarkup} from '../../shared/sync-status.js';
 import {creditForecastCardGroups,selectOrdersCreditDetail} from './credit-detail-read-model.js';
@@ -112,7 +113,7 @@ export function createDomainsFinanceView({ runFinance = withFinanceDerivations, 
             return `${caption}${context}<div class="empty bank-feed-empty">${empty}${feed.transactionWarning ? `<div class="bank-feed-warning">${esc(feed.transactionWarning)}</div>` : ''}</div>`;
         }
         const creditIdentities = kupaBankCreditSettlementIdentitiesData(state.kupa, rows, role === 'home' ? 'ביתי' : 'עסקי');
-        return (`${caption}${context}<div class="bank-transactions-table-wrap"><table class="bank-transactions-table"><thead><tr>${role === 'business' ? '<th class="bank-transaction-actions-head">פעולות</th>' : ''}<th>תאריך</th><th>פעולה</th><th>חובה</th><th>זכות</th><th>יתרה לאחר תנועה</th></tr></thead><tbody>` +
+        return (`${caption}${context}<div class="bank-transactions-table-wrap" data-amount-selection><table class="bank-transactions-table"><thead><tr>${role === 'business' ? '<th class="bank-transaction-actions-head">פעולות</th>' : ''}<th>תאריך</th><th>פעולה</th><th>חובה</th><th>זכות</th><th>יתרה לאחר תנועה</th></tr></thead><tbody>` +
             `${rows.map(row => {
                 const amount = readBankMoney(row.amount), balanceAfter = readBankMoney(row.balanceAfter),
                     when = row.date || row.processedDate,
@@ -129,11 +130,11 @@ export function createDomainsFinanceView({ runFinance = withFinanceDerivations, 
                     ) +
                     (
                         `${bankTransferReferenceDetails(row)}${bankCreditSettlementDetails(row, creditIdentities.get(row))}${bankChequeDetails(row)}${bankMorningLinkedDocumentsMarkup(row)}</td>` +
-                        `${amount === null ? '<td colspan="2" class="bank-transaction-money unknown">סכום לא ידוע</td>' : `<td class="bank-transaction-money debit">${amount < 0 ? money(Math.abs(amount)) : ''}</td><td class="bank-transaction-money credit">${amount >= 0 ? money(amount) : ''}</td>`}`
+                        `${amount === null ? '<td colspan="2" class="bank-transaction-money unknown">סכום לא ידוע</td>' : `<td class="bank-transaction-money debit"${amountSelectionAttr(amount<0?-amount:null)}>${amount<0?money(-amount):''}</td><td class="bank-transaction-money credit"${amountSelectionAttr(amount>=0?amount:null)}>${amount>=0?money(amount):''}</td>`}`
                     ) +
                     `<td class="bank-transaction-money">${balanceAfter === null ? '—' : money(balanceAfter)}</td></tr>`);
             }).join('')}` +
-            `</tbody></table></div>${feed.transactionWarning ? `<div class="bank-feed-warning">${esc(feed.transactionWarning)}</div>` : ''}`);
+            `</tbody></table>${amountSelectionTotalMarkup({floating:true})}</div>${feed.transactionWarning ? `<div class="bank-feed-warning">${esc(feed.transactionWarning)}</div>` : ''}`);
     }
     function bankCommandMarkup(s) {
         const active = ui.bankAccountView === 'home' ? 'home' : 'business', headline = bankHeadlineState(s), open = ui.bankSyncOpen === true;
@@ -399,8 +400,8 @@ export function createDomainsFinanceView({ runFinance = withFinanceDerivations, 
                 emptyText = query.trim() && focusedCount ? 'אין עסקאות המתאימות לחיפוש בתקופה שנבחרה.' : ui.creditDetailMode === 'range' ? 'אין עסקאות בטווח תאריכי החיוב שנבחר.' : ui.creditDetailMode === 'recent3' ? 'אין עסקאות בשלושת החודשים האחרונים.' : ui.creditDetailMode === 'all' ? 'אין עסקאות שמורות להצגה במסנן הנוכחי.' : 'אין חיוב קרוב להצגה במסנן הנוכחי.',
                 rowsMarkup = orderedItems.length ? (upcoming ? creditUpcomingSectionsMarkup(orderedItems, rowPresentation) : creditCycleRowsMarkup(orderedItems, rowPresentation)) : `<tr><td colspan="7"><div class="empty compact">${emptyText}</div></td></tr>`;
             return (
-                `<div class="credit-detail-table-wrap"><table class="credit-detail-table"><thead><tr><th>כרטיס</th><th>תיאור</th><th>תאריך עסקה</th><th>סכום מקורי</th><th>תשלום</th><th data-column-label="חיוב בחודש">${creditChargeHeading(items)}</th><th>מקור</th>` +
-                `</tr></thead><tbody>${rowsMarkup}</tbody></table></div>`
+                `<div class="credit-detail-table-wrap" data-amount-selection><table class="credit-detail-table"><thead><tr><th>כרטיס</th><th>תיאור</th><th>תאריך עסקה</th><th>סכום מקורי</th><th>תשלום</th><th data-column-label="חיוב בחודש">${creditChargeHeading(items)}</th><th>מקור</th>` +
+                `</tr></thead><tbody>${rowsMarkup}</tbody></table>${amountSelectionTotalMarkup({floating:true})}</div>`
             );
         }
         if (!selected||!focus) {
@@ -417,8 +418,8 @@ export function createDomainsFinanceView({ runFinance = withFinanceDerivations, 
             `<button type="button" class="iconbtn" data-action="clear-orders-credit-detail-focus" data-click-arg0="${esc(focus.monthKey)}">כל הכרטיסים ×</button></div>`
         ) : ''}` +
             (
-                `<div class="credit-detail-table-wrap"><table class="credit-detail-table"><thead><tr><th>כרטיס</th><th>תיאור</th><th>תאריך עסקה</th><th>סכום מקורי</th><th>תשלום</th><th data-column-label="חיוב בחודש">${creditChargeHeading(items)}</th><th>מקור</th>` +
-                `</tr></thead><tbody>${rowsMarkup}</tbody></table></div>`
+                `<div class="credit-detail-table-wrap" data-amount-selection><table class="credit-detail-table"><thead><tr><th>כרטיס</th><th>תיאור</th><th>תאריך עסקה</th><th>סכום מקורי</th><th>תשלום</th><th data-column-label="חיוב בחודש">${creditChargeHeading(items)}</th><th>מקור</th>` +
+                `</tr></thead><tbody>${rowsMarkup}</tbody></table>${amountSelectionTotalMarkup({floating:true})}</div>`
             ));
     }
     function creditLiveMarkup(summary) {

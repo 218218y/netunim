@@ -51,6 +51,7 @@ import {createDomainsRecordsCommands} from './domains/records/commands.js';
 import {createUiBackup} from './ui/backup.js';
 import {createLifecycle} from './lifecycle.js';
 import {bindActionEvents,bindBackdropDismissal,bindDismissibleDetails,bindNumberInputWheelGuard} from './shared/events.js';
+import {handleAmountSelectionClick} from './shared/amount-selection.js';
 import {checkBankReviewItems,checkBankReviewMarkup} from './shared/check-bank-review.js';
 import {composeActionRegistry} from './shared/action-registry.js';
 import {createShellActions,createSettingsActions,createBackupActions,createCloudActions} from './ui/actions.js';
@@ -358,7 +359,7 @@ const uiDateEditor=createUiDateEditor({
   toast:(...args)=>uiStatus.toast(...args),
 });
 
-const cash=createKupaCashRuntime({model,ui});
+const cash=createKupaCashRuntime({model,ui,captureSourceScope:captureLocalSourceScope});
 const credit=createKupaCreditRuntime({model,ui});
 
 const bankQueries=createKupaBankQueries({model,checksSession});
@@ -654,6 +655,7 @@ window.addEventListener('beforeunload',e=>{
 });
 
 uiEvents.bindActionEvents(document.getElementById('content'),uiActions);
+document.addEventListener('click',handleAmountSelectionClick,true);
 bindDismissibleDetails(document);
 bindNumberInputWheelGuard(document);
 uiEvents.bindActionEvents(document.getElementById('modal'),uiActions);

@@ -1,4 +1,5 @@
 import {createResultPages} from '../../shared/result-pages.js';
+import {amountSelectionAttr, amountSelectionTotalMarkup} from '../../shared/amount-selection.js';
 import {esc,uid} from '../../core/values.js';
 import {compareCustomerOrdersNewestFirst,customerDebtFilteredTotal,customerDebtMatchesFilter,customerDebtPriorityClass,customerDebtStatus,createCustomerRenderSelector} from './model.js';
 import {customerDebtProgressData,customerDebtActiveProgressEntries} from '../../shared/customer-debt-progress.js';
@@ -49,7 +50,8 @@ function renderCustomers({resultsOnly=false,resetScroll=false}={}){
     }).sort(compareCustomerOrdersNewestFirst);
     page=customerPage(rows);table=`<table class="customer-orders-table ${esc(customerUi.customerBulkMode?'customer-bulk-table':'')}"><thead><tr>${customerBulkHeader()}<th class="customer-order-col-order">הזמנה</th><th class="customer-order-col-customer">לקוח</th><th class="customer-order-col-mark">חובות</th><th class="customer-order-col-mark">סימון 2</th><th class="customer-order-col-mark">סימון 3</th><th class="customer-order-col-mattresses">מזרונים</th><th class="customer-order-col-note">הערה</th><th class="customer-order-actions-head" aria-label="פעולות"></th></tr></thead><tbody>${page.rows.map(customerOrderRow).join('')||`<tr><td colspan="${esc(customerUi.customerBulkMode?9:8)}" class="empty">אין הזמנות להצגה.</td></tr>`}</tbody></table>`;
   }
-  const body=`<div class="panel customer-work-panel"><div class="table-wrap module-table customer-work-table">${page.controls}${table}${summary}</div></div>`;
+  const isDebtView=customerUi.customerTab==='debts';
+  const body=`<div class="panel customer-work-panel"${isDebtView?' data-amount-selection':''}><div class="table-wrap module-table customer-work-table">${page.controls}${table}${summary}</div>${isDebtView?amountSelectionTotalMarkup():''}</div>`;
   if(resultsOnly){
     const host=$('#customerSearchResults');
     if(host)host.innerHTML=body;
@@ -102,7 +104,7 @@ function debtRow(d){
   const amountMarkup=urgent?`<span class="customer-debt-urgent-amount"><b>${money(displayAmount)}</b>${debtUrgencyButton(d.id,true,'customer-debt-urgent-indicator')}</span>`:`<b>${money(displayAmount)}</b>`;
   return `<tr data-customer-bulk-id="${esc(d.id)}" class="${esc(s.key==='closed'?'row-closed':'')} ${esc(customerUi.customerBulkSelected.has(d.id)?'bulk-selected-row':'')}">${customerBulkCell(d.id)}
     <td data-label="לקוח" class="customer-col-name"><b>${esc(d.customerName)}</b>${d.phone?`<div class="customer-phone">${esc(d.phone)}</div>`:''}${morningDebtLinksMarkup(d,morningMetadataState)}</td>
-    <td data-label="${invoiceFilter?'נותר לחשבונית':'סכום'}" class="money badtext customer-col-amount customer-debt-amount ${esc(amountStateClass)}">${amountMarkup}${amountDetails}</td>
+    <td data-label="${invoiceFilter?'נותר לחשבונית':'סכום'}" class="money badtext customer-col-amount customer-debt-amount ${esc(amountStateClass)}"${amountSelectionAttr(displayAmount)}>${amountMarkup}${amountDetails}</td>
     <td data-label="שולם" class="customer-col-paid">${debtToggle(d,'paid','שולם')}</td>
     <td data-label="סופק" class="customer-col-supplied">${debtToggle(d,'supplied','סופק')}</td>
     <td data-label="חשבונית" class="customer-col-invoice">${debtToggle(d,'invoiceIssued','חשבונית יצאה')}${invoiceDetails}</td>

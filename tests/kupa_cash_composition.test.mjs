@@ -10,7 +10,7 @@ test('Cash binds once after its shell ports exist and keeps rights writes scoped
   globalThis.document={getElementById:id=>id==='content'?content:null};
   const model={state:{cash:[{id:'c',amount:100}],rights:[],rightsLastCalculatedDate:null}};
   const ui={bulkSelected:new Set(),cashSearchValue:''};
-  const cash=createKupaCashRuntime({model,ui});
+  const cash=createKupaCashRuntime({model,ui,captureSourceScope:()=>()=>{}});
   assert.equal(cash.cashBalance(),100);
   assert.throws(()=>cash.renderCash(),/cash_ui_not_bound/);
   assert.throws(()=>cash.actions,/cash_ui_not_bound/);
@@ -20,7 +20,7 @@ test('Cash binds once after its shell ports exist and keeps rights writes scoped
   const uiBulk={syncBulkUi:collection=>synced.push(collection),bulkControls:()=>'',bulkHeader:()=>'',bulkCell:()=>''};
   const uiDateEditor={dateEditorMarkup:()=>'<input>'};
   const domainsDashboardView={kpi:()=>'<article></article>'};
-  const uiModal={armModalDraftGuard:()=>{},modal:()=>{},closeModal:()=>{}};
+  const uiModal={armModalDraftGuard:()=>{},modal:()=>{},closeModal:()=>{},confirmDialog:()=>false};
   const uiStatus={toast:()=>{}};
   const storagePersistence={saveState:(message,options)=>saved.push({message,options})};
   const domainsRecordsCommands={deleteRecord:()=>{}};

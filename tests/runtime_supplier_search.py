@@ -24,7 +24,7 @@ with BrowserSession(ROOT/'netunim-orders/site', 'supplier-search') as browser:
         if(searchText!==value)throw Error('deferred input did not commit');
         return JSON.stringify({rows:visible(),summary:summary()});
       };
-      const bar=document.querySelector('.supplier-selection-total');
+      const bar=document.querySelector('[data-amount-selection-total]');
       const select=cell=>cell.dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}));
       const checkSelection=(count,total)=>{
         const selected=document.querySelectorAll('.amount-selected');

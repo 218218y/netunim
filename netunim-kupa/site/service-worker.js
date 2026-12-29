@@ -1,6 +1,6 @@
 'use strict';
 const CACHE_PREFIX='kupa-app-shell-';
-const CACHE='kupa-app-shell-esm-49614718db16';
+const CACHE='kupa-app-shell-esm-067d886ac108';
 const SHELL=[
   './',
   './index.html',
@@ -99,6 +99,8 @@ const SHELL=[
   './assets/js/shared/account-security-page.js',
   './assets/js/shared/account-security.css',
   './assets/js/shared/action-registry.js',
+  './assets/js/shared/amount-selection.css',
+  './assets/js/shared/amount-selection.js',
   './assets/js/shared/app-release-startup.js',
   './assets/js/shared/authenticated-account-scope.js',
   './assets/js/shared/automatic-backup-runtime.js',

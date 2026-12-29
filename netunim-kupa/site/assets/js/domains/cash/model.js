@@ -1,6 +1,7 @@
 import {num} from '../../core/money.js';
 
-const BASE_LEDGER_TYPES=['יתרת פתיחה / ספירה','הכנסה','הוצאה','התאמה'];
+export const OPENING_BALANCE_TYPE='יתרת פתיחה / ספירה';
+const BASE_LEDGER_TYPES=[OPENING_BALANCE_TYPE,'הכנסה','הוצאה','התאמה'];
 
 export function ledgerTypePolarity(type){return type==='הכנסה'?1:type==='הוצאה'?-1:0}
 export function applyLedgerTypeSign(type,amount){const value=num(amount),polarity=ledgerTypePolarity(type);return polarity?polarity*Math.abs(value):value}

@@ -6,7 +6,7 @@ import {createCashActions} from '../ui/action-packs/cash.js';
 
 // Balances are available before the shell. Rendering and commands are bound
 // once the modal, bulk controls and record commands have been constructed.
-export function createKupaCashRuntime({model,ui}){
+export function createKupaCashRuntime({model,ui,captureSourceScope}){
   if(!model||!ui)throw new TypeError('cash_context_required');
   const selectors=createDomainsCashSelectors({model});
   let bound=null;
@@ -24,7 +24,7 @@ export function createKupaCashRuntime({model,ui}){
       ['bulk',uiBulk,['syncBulkUi','bulkControls','bulkHeader','bulkCell']],
       ['date',uiDateEditor,['dateEditorMarkup']],
       ['dashboard',domainsDashboardView,['kpi']],
-      ['modal',uiModal,['armModalDraftGuard','modal','closeModal']],
+      ['modal',uiModal,['armModalDraftGuard','modal','closeModal','confirmDialog']],
       ['status',uiStatus,['toast']],
       ['persistence',storagePersistence,['saveState']],
       ['records',domainsRecordsCommands,['deleteRecord']],
@@ -43,8 +43,14 @@ export function createKupaCashRuntime({model,ui}){
     });
     const controller=createDomainsCashController({
       model,
-      saveState:(message,options={})=>storagePersistence.saveState(message,{...options,domains:['rights']}),
+      saveState:(...args)=>storagePersistence.saveState(...args),
       toast:(...args)=>uiStatus.toast(...args),
+      confirmDialog:(...args)=>uiModal.confirmDialog(...args),
+      captureSourceScope,
+      onLedgerReset:()=>{
+        ui.cashSearchValue='';
+        if(ui.currentPage==='cash')renderCash();
+      },
     });
     const editor=createDomainsCashEditor({
       model,

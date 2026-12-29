@@ -1,4 +1,5 @@
 import {moneyWithCents as money} from '../../core/money.js';
+import {amountSelectionAttr} from '../../shared/amount-selection.js';
 import {dateFmt, todayISO} from '../../core/dates.js';
 import {creditDetailItemIdentity} from './model.js';
 import {esc} from '../../core/values.js';
@@ -95,6 +96,9 @@ function creditDescriptionCell(item){
   return (`<td class="credit-detail-description" title="${esc(item.description||'')}"><div class="credit-detail-description-line"><span>${esc(item.description)||'—'}</span>` +
   `${fx}${missing}${coverage}</div>${reference}</td>`);
 }
+function creditChargeAmountMarkup(amount){
+  return `<div class="amount credit-month-charge-amount"${amountSelectionAttr(amount)}>${money(amount)}</div>`;
+}
 function syncedMonthlyCreditRow(item,boundaryClass,bulkPlaceholder){
   const series=item.series||{},
   status=item.date?chargeStatus(item.date,item.bankSettlementState):{label:'מחזור לא ודאי',cls:'orange'},
@@ -102,9 +106,9 @@ function syncedMonthlyCreditRow(item,boundaryClass,bulkPlaceholder){
   chargeDate=item.date?dateFmt(item.date):'לא נקבע',
   chargeAmount=item.amountSource==='issuer_not_billed'?
   '<div class="muted credit-month-charge-amount">לא נכלל בחיוב לפי כאל</div>':
-  item.includedInIlsTotal?`<div class="amount credit-month-charge-amount">${money(item.amount)}</div>`:'<div class="muted credit-month-charge-amount">לא נכלל בסה״כ ₪</div>';
+  item.includedInIlsTotal?creditChargeAmountMarkup(item.amount):'<div class="muted credit-month-charge-amount">לא נכלל בסה״כ ₪</div>';
   return (`<tr class="credit-synced-detail-row${boundaryClass}" data-credit-search-id="${esc(creditDetailItemIdentity(item))}">${bulkPlaceholder}${creditCardDetailCell(item,CREDIT_PROVIDER_LABELS[item.provider]||'מסונכרן')}` +
-  `${creditDescriptionCell(item)}<td class="credit-detail-transaction-date">${transactionDateCell(item.transactionDate,item.transactionTime)}</td><td class="amount credit-detail-total">` +
+  `${creditDescriptionCell(item)}<td class="credit-detail-transaction-date">${transactionDateCell(item.transactionDate,item.transactionTime)}</td><td class="amount credit-detail-total"${amountSelectionAttr(series.totalAmount)}>` +
   `${money(series.totalAmount)}</td><td class="credit-detail-installment">${installmentCell(item)}</td><td class="credit-detail-charge"><b>${esc(chargeDate)}</b>` +
   `${chargeAmount}${statementCycleMarkup(item)}${billingDateEstimateMarkup(item)}</td><td class="credit-detail-status"><span class="badge ${esc(status.cls)}">` +
   `${esc(status.label)}</span>${partial?`<div class="muted credit-detail-partial">${!item.date?'אין מועד חיוב אמין':item.coverageIncomplete?'כיסוי חברה חלקי':'אופק חלקי'}</div>`:''}</td></tr>`);
@@ -130,11 +134,12 @@ function pendingMonthlyCreditRow(item,boundaryClass,bulkPlaceholder){
 },
   estimate=estimates[item.chargeDateSource]||'שיוך זמני עד אישור סופי',
   stale=item.pendingFresh===false,
-  chargeDate=item.date?dateFmt(item.date):'לא נקבע';
+  chargeDate=item.date?dateFmt(item.date):'לא נקבע',
+  originalIls=item.pending?.isShekel&&!item.foreignCurrency&&item.amountSource!=='unknown'?item.transactionAmount:null;
   return (`<tr class="credit-synced-detail-row credit-pending-detail-row${stale?' stale':''}${boundaryClass}" data-credit-search-id="${esc(creditDetailItemIdentity(item))}">${bulkPlaceholder}` +
   `${creditCardDetailCell(item,CREDIT_PROVIDER_LABELS[item.provider]||'מסונכרן')}${creditDescriptionCell(item)}<td class="credit-detail-transaction-date">` +
-  `${transactionDateCell(item.transactionDate,item.transactionTime)}</td><td class="amount credit-detail-total">${pendingAmountMarkup(item)}</td><td class="credit-detail-installment"><span class="muted">אישור</span></td><td class="credit-detail-charge"><b>` +
-  `${esc(chargeDate)}</b>${item.includedInIlsTotal?`<div class="amount credit-month-charge-amount">${money(item.amount)}</div>`:'<div class="muted credit-month-charge-amount">לא נכלל בסה״כ ₪</div>'}<small class="credit-pending-estimate">` +
+  `${transactionDateCell(item.transactionDate,item.transactionTime)}</td><td class="amount credit-detail-total"${amountSelectionAttr(originalIls)}>${pendingAmountMarkup(item)}</td><td class="credit-detail-installment"><span class="muted">אישור</span></td><td class="credit-detail-charge"><b>` +
+  `${esc(chargeDate)}</b>${item.includedInIlsTotal?creditChargeAmountMarkup(item.amount):'<div class="muted credit-month-charge-amount">לא נכלל בסה״כ ₪</div>'}<small class="credit-pending-estimate">` +
   `${esc(estimate)}</small></td><td class="credit-detail-status"><span class="credit-transaction-pending">ממתינה</span>${stale?'<div class="muted credit-detail-partial">נתון קודם</div>':''}</td></tr>`);
 }
 function foreignMonthlyCreditRow(item,boundaryClass,bulkPlaceholder){
@@ -160,8 +165,8 @@ function unknownMonthlyCreditRow(item,boundaryClass,bulkPlaceholder){
 function manualMonthlyCreditRow(item,boundaryClass,bulkSelected,bulkCell){
   const record=item.record,status=chargeStatus(item.date,item.bankSettlementState);
   return (`<tr data-bulk-collection="credits" data-bulk-id="${esc(record.id)}" data-credit-search-id="${esc(creditDetailItemIdentity(item))}" class="${esc(bulkSelected.has(record.id)?'bulk-selected-row':'')}${boundaryClass}">` +
-  `${bulkCell('credits',record.id)}${creditCardDetailCell(item,'תוספת ידנית')}${creditDescriptionCell(item)}<td class="credit-detail-transaction-date">${transactionDateCell(item.transactionDate)}</td><td class="amount credit-detail-total">` +
-  `${money(record.totalAmount)}</td><td class="credit-detail-installment">${installmentCell(item)}</td><td class="credit-detail-charge"><b>${dateFmt(item.date)}</b><div class="amount credit-month-charge-amount">` +
-  `${money(item.amount)}</div></td><td class="credit-detail-status"><span class="badge ${esc(status.cls)}">${esc(status.label)}</span><button class="iconbtn credit-detail-edit" data-action="open-credit-modal-2" data-click-arg0="` +
+  `${bulkCell('credits',record.id)}${creditCardDetailCell(item,'תוספת ידנית')}${creditDescriptionCell(item)}<td class="credit-detail-transaction-date">${transactionDateCell(item.transactionDate)}</td><td class="amount credit-detail-total"${amountSelectionAttr(record.totalAmount)}>` +
+  `${money(record.totalAmount)}</td><td class="credit-detail-installment">${installmentCell(item)}</td><td class="credit-detail-charge"><b>${dateFmt(item.date)}</b>${creditChargeAmountMarkup(item.amount)}` +
+  `</td><td class="credit-detail-status"><span class="badge ${esc(status.cls)}">${esc(status.label)}</span><button class="iconbtn credit-detail-edit" data-action="open-credit-modal-2" data-click-arg0="` +
   `${esc(record.id)}">עריכה</button></td></tr>`);
 }

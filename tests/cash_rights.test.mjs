@@ -41,6 +41,32 @@ test('manual rights calculation date is stateful and saved independently of ledg
   controller.setRightsLastCalculatedDate('');assert.equal(model.state.rightsLastCalculatedDate,null);assert.equal(saved,'תאריך חישוב המעשר נוקה');
 });
 
+test('ledger reset requires a current confirmation and keeps a negative balance to the agora',async()=>{
+  const model={state:{cash:[{id:'cash',amount:100}],rights:[{id:'z',amount:1.10},{id:'a',amount:-1.30,note:'old note'}],rightsLastCalculatedDate:'2026-08-30'}};
+  let confirm,options;
+  const controller=createDomainsCashController({model,saveState:(_message,value)=>{options=value;return true},toast:()=>{},
+    captureSourceScope:()=>()=>{},confirmDialog:()=>new Promise(resolve=>{confirm=resolve}),onLedgerReset:()=>{}});
+  const stale=controller.resetLedger('rights');
+  model.state.rights.push({id:'b',amount:0.01});
+  confirm(true);
+  assert.equal(await stale,false);
+  assert.equal(options,undefined);
+  const fresh=controller.resetLedger('rights');
+  confirm(true);
+  assert.equal(await fresh,true);
+  const [record]=model.state.rights;
+  assert.equal(model.state.rights.length,1);
+  assert.equal(record.amount,-0.19);
+  assert.equal(record.description,'יתרת פתיחה-איפוס');
+  assert.equal(record.note,'');
+  assert.equal(model.state.rightsLastCalculatedDate,'2026-08-30');
+  assert.deepEqual(model.state.cash,[{id:'cash',amount:100}]);
+  assert.deepEqual(options.operations,[{type:'put',collection:'rights',id:'a',mode:'replace',record},
+    {type:'delete',collection:'rights',id:'z'},{type:'delete',collection:'rights',id:'b'}]);
+  assert.equal(options.mutationType,'bulk-delete');
+  assert.deepEqual(options.deleteIntents,{rights:['z','b']});
+});
+
 test('rights editor keeps canonical types, shows requested labels and applies the sign automatically',()=>{
   let typeChange=null;
   const amountTone=new Set(),amountField={classList:{remove:(...names)=>names.forEach(name=>amountTone.delete(name)),add:name=>amountTone.add(name)}},amountLabel={textContent:''},amountGuide={className:'',innerHTML:''};

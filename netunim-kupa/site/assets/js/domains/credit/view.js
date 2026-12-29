@@ -1,3 +1,4 @@
+import {amountSelectionTotalMarkup} from '../../shared/amount-selection.js';
 import {createAmountRangeMatcher,amountRangeMarkup} from '../../shared/search.js';
 import {financeSyncProgressMarkup,updateFinanceSyncProgress} from '../../shared/sync-status.js';
 import {synchronizedCardKey,rowCardKey,filterMatch,selectKupaCreditDetail} from './detail-read-model.js';
@@ -177,10 +178,10 @@ function creditDetailSectionMarkup(){
   `<div class="credit-detail-focus"><span><b>${esc(detailFocusLabel)}</b><small>${esc(focusMonthLabel)} · מיקוד בכרטיס מתוך התחזית</small></span><button type="button" class="iconbtn" data-action="clear-credit-detail-focus" data-click-arg0="` +
   `${esc(detailFocus.monthKey)}">כל הכרטיסים ×</button></div>`):
   ''}` +
-  `${(mode==='month'||upcoming)?`<p class="credit-cycle-explanation">${esc(cycleExplanation)}</p>`:''}${page.controls}<div class="credit-detail-table-wrap"><table class="credit-detail-table"><thead><tr>` +
+  `${(mode==='month'||upcoming)?`<p class="credit-cycle-explanation">${esc(cycleExplanation)}</p>`:''}${page.controls}<div class="credit-detail-table-wrap" data-amount-selection><table class="credit-detail-table"><thead><tr>` +
   `${bulkHeader('credits')}<th class="credit-detail-col-card">כרטיס</th><th class="credit-detail-col-description">תיאור</th><th class="credit-detail-col-transaction-date">תאריך עסקה</th><th ` +
   `class="credit-detail-col-total">סכום מקורי</th><th class="credit-detail-col-installment">תשלום</th><th class="credit-detail-col-charge" data-column-label="חיוב בחודש">` +
-  `${creditChargeHeading(detailItems)}</th><th class="credit-detail-col-status">מצב</th></tr></thead><tbody>${rowsMarkup}</tbody></table></div></section>`);
+  `${creditChargeHeading(detailItems)}</th><th class="credit-detail-col-status">מצב</th></tr></thead><tbody>${rowsMarkup}</tbody></table>${amountSelectionTotalMarkup({floating:true})}</div></section>`);
 }
 function renderCreditDetails(...args){
   return runFinance(()=>renderCreditDetailsContent(...args))

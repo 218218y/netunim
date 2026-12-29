@@ -13,12 +13,29 @@ for app in ('kupa', 'orders'):
                 selector = '.bank-transactions-table' if kind == 'bank' else '.credit-detail-table'
                 expression = r"""(async()=>{
                   const check=(value,message)=>{if(!value)throw Error(message)};
-                  const rows=[100,200,300].map(amount=>({id:'T'+amount,status:'completed',date:'2026-11-01',processedDate:'2026-11-20',amount:-amount,
-                    originalAmount:-amount,originalCurrency:'ILS',chargedAmount:-amount,chargedCurrency:'ILS',description:'movement-'+amount}));
+                  const rows=[[-100,100],[200.25,200],[-300,300]].map(([amount,label])=>({id:'T'+label,status:'completed',date:'2026-11-01',processedDate:'2026-11-20',amount,
+                    originalAmount:amount,originalCurrency:'ILS',chargedAmount:amount,chargedCurrency:'ILS',description:'movement-'+label}));
                   const fixture={version:4,credits:[],checks:[],expenses:[],cash:[],cards:[],bank:{feed:{balance:1000,syncedAt:'2026-11-15',transactions:rows}},
                     creditSync:{version:4,profiles:[{profileId:'P',provider:'max',accounts:[{accountNumber:'C',txns:rows}]}],cardMappings:{'P:C':{included:true}}}};
                   ui.bankDateMode='all';ui.creditDetailMode='all';ui.creditView='all';
                   __SETUP__
+                  const scope=document.querySelector('__SELECTOR__').closest('[data-amount-selection]');
+                  const selectionTotal=()=>scope.querySelector('[data-amount-selection-total]');
+                  const ctrlClick=cell=>cell.dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}));
+                  const checkTotal=amount=>check(Number(selectionTotal().querySelector('bdi').textContent.replace(/[^\d.-]/g,''))===amount,'wrong selected amount');
+                  const movement=label=>[...scope.querySelectorAll('tbody tr')].find(row=>row.textContent.includes('movement-'+label));
+                  const isBank='__KIND__'==='bank';
+                  const chargeCell=row=>row.querySelector('.credit-detail-charge [data-amount-agorot]');
+                  const first=isBank?movement(100).querySelector('td.debit'):chargeCell(movement(100));
+                  const second=isBank?movement(200).querySelector('td.credit'):chargeCell(movement(300));
+                  check(first&&second,'missing selectable movement');
+                  ctrlClick(first);ctrlClick(second);
+                  check(!selectionTotal().hidden&&scope.querySelectorAll('.amount-selected').length===2,'both movements should be selected');
+                  checkTotal(isBank?300.25:Math.sign(Number(first.dataset.amountAgorot))*400);
+                  ctrlClick(first);
+                  checkTotal(isBank?200.25:Math.sign(Number(second.dataset.amountAgorot))*300);
+                  document.body.click();
+                  check(selectionTotal().hidden&&!scope.querySelector('.amount-selected'),'normal click did not clear movement selection');
                   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
                   const checkEventually=async(test,message)=>{for(let i=0;i<50;i++){if(test())return;await wait(20)}check(false,message)};
                   const rangeInput=side=>document.querySelector('[data-change="__PREFIX____KIND__-amount-'+side+'"]');

@@ -1,5 +1,6 @@
 import { esc } from '../../core/values.js';
 import { money } from '../../core/money.js';
+import { amountSelectionAttr, amountSelectionTotalMarkup } from '../../shared/amount-selection.js';
 import { ALL_SUPPLIERS_ID, validSupplierYear, transactionFinancialStatsData, supplierRenderModelData, supplierViewRowsData } from './model.js';
 import { $ } from '../../state/constants.js';
 import { getSupplierYearDefault } from '../../state/contexts.js';
@@ -31,8 +32,7 @@ export function inlineTri(t, field, label, { readOnly = false } = {}) {
 
 function supplierMoneyCell(classes, value, readOnly) {
     if (value == null) return `<td class="money ${classes}"></td>`;
-    const agorot = Math.sign(value) * Math.round((Math.abs(value) + Number.EPSILON) * 100);
-    const attributes = readOnly ? '' : ` data-supplier-agorot="${agorot}" title="Ctrl + לחיצה להוספה לסכום או להסרה ממנו"`;
+    const attributes = readOnly ? '' : amountSelectionAttr(value);
     return `<td class="money ${classes}"${attributes}><b>${money(value)}</b></td>`;
 }
 
@@ -232,7 +232,7 @@ export function createDomainsSuppliersView({ model, supplierUi, mountViewLayout,
             ` data-action="filter-mode-3">חשבונית חסרה</button><button class="chip-filter ${esc(supplierUi.filterMode === 'supplied-no-invoice' ? 'active' : '')}" ${moveLocked ? 'disabled' : ''} data-action="filter-supplied-no-invoice">סופק ללא חשבונית</button></div>
     ${bulkActions}
   </section>
-  <div class="panel supplier-table-panel ${esc(moveLocked ? 'supplier-move-mode' : '')}">${moveGuide}<div class="table-wrap"><table class="supplier-data-table ${allMode ? 'supplier-all-table' : ''}"><thead><tr>` +
+  <div class="panel supplier-table-panel ${esc(moveLocked ? 'supplier-move-mode' : '')}" data-amount-selection>${moveGuide}<div class="table-wrap"><table class="supplier-data-table ${allMode ? 'supplier-all-table' : ''}"><thead><tr>` +
             (
                 `${supplierUi.supplierBulkMode ? '<th class="bulk-check-col"><input id="supplierBulkAll" class="bulk-check" type="checkbox" title="בחר את כל השורות המוצגות" data-change="toggle-supplier-bulk-visible"></th>' : ''}${supplierTransactionHeaders({ showSupplier: allMode })}`
             ) +
@@ -246,7 +246,7 @@ export function createDomainsSuppliersView({ model, supplierUi, mountViewLayout,
                 `${esc(financial.net < 0 ? 'badtext' : 'goodtext')}" data-supplier-summary="net">${money(financial.net)}</b></div>`
             ) +
             `</div></section></div>` +
-            `<div id="supplierSelectionTotal" class="supplier-selection-total" role="status" aria-atomic="true" hidden><span></span><strong>סה״כ מסומן <bdi dir="ltr"></bdi></strong></div></div>`);
+            `${amountSelectionTotalMarkup()}</div>`);
         mountViewLayout({ headCount: 1, className: 'supplier-view-shell' });
         filterSupplierSearch(supplierUi.searchText, state);
         syncSupplierBulkUi();
