@@ -1,6 +1,6 @@
 'use strict';
 const CACHE_PREFIX='orders-app-shell-';
-const CACHE='orders-app-shell-esm-20cc82d5d452';
+const CACHE='orders-app-shell-esm-2d98921bdce6';
 const SHELL=[
   './',
   './index.html',
@@ -558,6 +558,7 @@ const SHELL=[
   './assets/js/ui/reminder-picker.js',
   './assets/js/ui/settings.js',
   './assets/js/ui/status.js',
+  './assets/js/ui/supplier-amount-selection.js',
   './assets/js/ui/tab-guard.js',
   './assets/morning-expenses.css',
   './assets/security.js',
