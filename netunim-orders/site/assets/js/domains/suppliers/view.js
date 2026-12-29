@@ -1,6 +1,5 @@
 import { esc } from '../../core/values.js';
 import { money } from '../../core/money.js';
-import { clearSupplierAmountSelection } from '../../ui/supplier-amount-selection.js';
 import { ALL_SUPPLIERS_ID, validSupplierYear, transactionFinancialStatsData, supplierRenderModelData, supplierViewRowsData } from './model.js';
 import { $ } from '../../state/constants.js';
 import { getSupplierYearDefault } from '../../state/contexts.js';
@@ -53,7 +52,7 @@ export function supplierTransactionCells(t, balance, { assignedYear = null, supp
 }
 
 // Dependencies are supplied by the composition root; this module has no startup side effects.
-export function createDomainsSuppliersView({ model, supplierUi, mountViewLayout, orderedSuppliers, captureSupplierViewport, restoreSupplierViewport, syncSupplierBulkUi, supplierMoveTargetRow, storeSupplierViewport, scrollSupplierTransactionsEnd, scheduleSave }) {
+export function createDomainsSuppliersView({ model, supplierUi, mountViewLayout, orderedSuppliers, captureSupplierViewport, restoreSupplierViewport, syncSupplierBulkUi, supplierMoveTargetRow, storeSupplierViewport, scrollSupplierTransactionsEnd, scheduleSave, clearSupplierAmountSelection }) {
     function supplierSearchText(t, assignedYear = null, supplierName = '') {
         return `${supplierName || ''} ${t.action || ''} ${t.note || ''} ${t.supplyInfo || ''} ${t.source?.row || ''} ${assignedYear || ''}`;
     }
@@ -254,7 +253,7 @@ export function createDomainsSuppliersView({ model, supplierUi, mountViewLayout,
         restoreSupplierViewport(viewport, viewKey, scrollMode);
     }
     function filterSupplierSearch(value, state) {
-        clearSupplierAmountSelection();
+        clearSupplierAmountSelection?.();
         const rows = $('#main')?.querySelectorAll('tbody tr[data-search]') ?? [];
         if (supplierUi.supplierMoveTargetId) {
             rows.forEach(row => row.hidden = false);

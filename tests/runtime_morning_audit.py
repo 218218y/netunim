@@ -137,8 +137,11 @@ def document_matrix():
           window.auditAssert(p.remainingPayment>=0&&p.remainingInvoice>=0,'negative remainder');
         }
         passed.push('partial-sequence','above-balance');
+        // Isolate the gated write from earlier debounced publications.
+        storagePersistence.runtime.cancelPending();
+        await storagePersistence.runtime.drain();
+        window.auditAssert(await requestCloudSave('matrix baseline'),'matrix baseline did not sync');
         // Hold one real V2 flight acknowledgement across the next case boundary.
-        // This makes the former reused-ID race reproducible without CPU sleeps.
         const originalRpcSave=cloudTransport.rpcSaveV2;
         let releaseAck,ackStarted;
         const ackGate=new Promise(resolve=>{releaseAck=resolve}),started=new Promise(resolve=>{ackStarted=resolve});
@@ -148,7 +151,14 @@ def document_matrix():
         };
         window.auditDebt().note='ack across independent cases';
         if(scheduleSave('matrix prior case',{operations:[{type:'put',collection:'customerDebts',id:window.auditDebtId,mode:'replace',record:window.auditDebt()}]})!==true)throw new Error('prior case not staged');
-        const oldWrite=requestCloudSave('matrix prior case');await started;
+        // The explicit request must see the durable edit, even if the debounce
+        // has not fired. A request without a flight cannot reach the ACK gate.
+        storagePersistence.runtime.cancelPending();
+        window.auditAssert(await mainStorageV2.flush(),'prior matrix case did not commit');
+        const oldWrite=requestCloudSave('matrix prior case');
+        await Promise.race([started,oldWrite.then(ok=>{
+          throw new Error('prior matrix save finished before reaching the ACK gate: '+ok);
+        })]);
         for(const kind of ['payment','invoice']){
           startCase('manual-'+kind,[{id:'manual-'+kind,kind,action:'add',amount:30,source:'manual',createdAt:new Date().toISOString()}]);
           if(kind==='payment'){
