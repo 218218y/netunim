@@ -130,7 +130,7 @@ export function createDomainsFinanceView({ runFinance = withFinanceDerivations, 
                     ) +
                     (
                         `${bankTransferReferenceDetails(row)}${bankCreditSettlementDetails(row, creditIdentities.get(row))}${bankChequeDetails(row)}${bankMorningLinkedDocumentsMarkup(row)}</td>` +
-                        `${amount === null ? '<td colspan="2" class="bank-transaction-money unknown">סכום לא ידוע</td>' : `<td class="bank-transaction-money debit"${amountSelectionAttr(amount<0?-amount:null)}>${amount<0?money(-amount):''}</td><td class="bank-transaction-money credit"${amountSelectionAttr(amount>=0?amount:null)}>${amount>=0?money(amount):''}</td>`}`
+                        `${amount === null ? '<td colspan="2" class="bank-transaction-money unknown">סכום לא ידוע</td>' : `<td class="bank-transaction-money debit"${amountSelectionAttr(amount<0?amount:null)}>${amount<0?money(-amount):''}</td><td class="bank-transaction-money credit"${amountSelectionAttr(amount>=0?amount:null)}>${amount>=0?money(amount):''}</td>`}`
                     ) +
                     `<td class="bank-transaction-money">${balanceAfter === null ? '—' : money(balanceAfter)}</td></tr>`);
             }).join('')}` +

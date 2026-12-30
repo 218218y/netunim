@@ -29,20 +29,21 @@ with BrowserSession(ROOT/'netunim-orders/site', 'supplier-search') as browser:
       const checkSelection=(count,total)=>{
         const selected=document.querySelectorAll('.amount-selected');
         if(selected.length!==count||!!bar.offsetHeight!==!!count)throw Error('wrong selection visibility or count: '+count);
-        if(count&&bar.querySelector('bdi').textContent!==money(total))throw Error('wrong selection total: '+bar.textContent);
+        if(count&&bar.querySelector('bdi').textContent!==money(Math.abs(total)))throw Error('wrong selection total: '+bar.textContent);
+        if(count&&Number(bar.querySelector('bdi').dataset.sign)!==Math.sign(total))throw Error('wrong net direction');
         if(count&&getComputedStyle(selected[0]).outlineStyle!=='solid')throw Error('missing cell highlight');
       };
       const debitA=originalA.querySelector('.col-money b'),creditB=originalB.querySelector('.col-money.goodtext');
       const beforeSelection=JSON.stringify(state.transactions);
       select(originalA.querySelector('.col-money.goodtext'));checkSelection(0);
-      select(debitA);select(originalB.querySelector('.col-money.badtext'));checkSelection(2,120);
-      select(creditB);checkSelection(3,125.25);
-      select(originalB.querySelector('.col-balance'));checkSelection(4,10.50);
-      select(creditB);checkSelection(3,5.25);
-      document.dispatchEvent(new KeyboardEvent('keyup',{key:'Control',bubbles:true}));checkSelection(3,5.25);
+      select(debitA);select(originalB.querySelector('.col-money.badtext'));checkSelection(2,-120);
+      select(creditB);checkSelection(3,-114.75);
+      select(originalB.querySelector('.col-balance'));checkSelection(4,-229.50);
+      select(creditB);checkSelection(3,-234.75);
+      document.dispatchEvent(new KeyboardEvent('keyup',{key:'Control',bubbles:true}));checkSelection(3,-234.75);
       document.body.click();checkSelection(0);
       select(originalA.querySelector('.col-balance'));checkSelection(1,-100);
-      select(debitA);checkSelection(2,0);
+      select(debitA);checkSelection(2,-200);
       select(debitA);select(originalA.querySelector('.col-balance'));checkSelection(0);
       select(debitA);debitA.click();checkSelection(0);
       if(JSON.stringify(state.transactions)!==beforeSelection||supplierBulkSelected.size)throw Error('amount selection changed ledger or bulk selection');

@@ -28,8 +28,8 @@ test('all issuers retain refund signs in original amounts, series totals and ren
     ]),rows=creditBillingRowsData(state,{asOf:due}),refund=rows.find(row=>row.creditId.includes('|refund|')),installment=rows.find(row=>row.creditId.includes('|installment-refund|'));
     assert.equal(refund.amount,-4.50);assert.equal(refund.displayAmount,-4.50);assert.equal(refund.originalAmount,-4.50);assert.equal(refund.totalAmount,-4.50);assert.equal(refund.series.totalAmount,-4.50);
     assert.equal(installment.amount,-50);assert.equal(installment.totalAmount,-100);assert.equal(installment.series.totalAmount,-100,'negative full installment total must not be replaced by its single installment');
-    assert.match(clean(creditDetailRowMarkup(refund)),/<td class="amount credit-detail-total" data-amount-agorot="-450"[^>]*>[^<]*-4\.50/);
-    assert.match(clean(creditDetailRowMarkup(installment)),/<td class="amount credit-detail-total" data-amount-agorot="-10000"[^>]*>[^<]*-100/);
+    assert.match(clean(creditDetailRowMarkup(refund)),/<td class="amount credit-detail-total" data-amount-agorot="450"[^>]*>[^<]*-4\.50/);
+    assert.match(clean(creditDetailRowMarkup(installment)),/<td class="amount credit-detail-total" data-amount-agorot="10000"[^>]*>[^<]*-100/);
     assert.equal(creditMonthlyDetailData(state,due).months[0].items.find(row=>row.creditId===refund.creditId).series.totalAmount,-4.50);
     assert.equal(kupaAccountCashflowData(state,'עסקי',due).credit,-4.50,'presentation must not change the charged cashflow sum');
     assert.deepEqual(ordersNormalize(state.creditSync),state.creditSync);

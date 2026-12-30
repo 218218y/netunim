@@ -1,6 +1,6 @@
 import { esc } from '../../core/values.js';
 import { money } from '../../core/money.js';
-import { amountSelectionAttr, amountSelectionTotalMarkup } from '../../shared/amount-selection.js';
+import { amountSelectionAttr, debitSelectionAttr, amountSelectionTotalMarkup } from '../../shared/amount-selection.js';
 import { ALL_SUPPLIERS_ID, validSupplierYear, transactionFinancialStatsData, supplierRenderModelData, supplierViewRowsData } from './model.js';
 import { $ } from '../../state/constants.js';
 import { getSupplierYearDefault } from '../../state/contexts.js';
@@ -30,9 +30,9 @@ export function inlineTri(t, field, label, { readOnly = false } = {}) {
         `<button class="${noClass}" data-action="set-inline-tri-2" data-click-arg0="${esc(t.id)}" data-click-arg1="${esc(field)}">לא</button></div>`;
 }
 
-function supplierMoneyCell(classes, value, readOnly) {
+function supplierMoneyCell(classes, value, readOnly, selectionAttr = amountSelectionAttr) {
     if (value == null) return `<td class="money ${classes}"></td>`;
-    const attributes = readOnly ? '' : amountSelectionAttr(value);
+    const attributes = readOnly ? '' : selectionAttr(value);
     return `<td class="money ${classes}"${attributes}><b>${money(value)}</b></td>`;
 }
 
@@ -44,7 +44,7 @@ export function supplierTransactionCells(t, balance, { assignedYear = null, supp
         `${supplierName ? `<td class="col-supplier"><span class="supplier-row-name">${esc(supplierName)}</span></td>` : ''}` +
         `<td class="col-invoice ${triStatusClass(t.invoiceReceived)}">${inlineTri(t, 'invoiceReceived', 'חשבונית התקבלה', { readOnly })}</td>` +
         `<td class="col-action"><div class="action-text">${esc(t.action || '')}${yearTag}${targetTag}</div>${t.correction ? '<div class="badge red correction-badge">תיקון ייבוא</div>' : ''}</td>` +
-        supplierMoneyCell('col-money badtext', t.debit || null, readOnly) +
+        supplierMoneyCell('col-money badtext', t.debit || null, readOnly, debitSelectionAttr) +
         supplierMoneyCell('col-money goodtext', t.credit || null, readOnly) +
         supplierMoneyCell(`col-balance ${balance < 0 ? 'badtext' : 'goodtext'}`, balance, readOnly) +
         `<td class="col-status ${triStatusClass(t.signed)}">${inlineTri(t, 'signed', 'חתום', { readOnly })}</td>` +

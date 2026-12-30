@@ -13,7 +13,7 @@ for app in ('kupa', 'orders'):
                 selector = '.bank-transactions-table' if kind == 'bank' else '.credit-detail-table'
                 expression = r"""(async()=>{
                   const check=(value,message)=>{if(!value)throw Error(message)};
-                  const rows=[[-100,100],[200.25,200],[-300,300]].map(([amount,label])=>({id:'T'+label,status:'completed',date:'2026-11-01',processedDate:'2026-11-20',amount,
+                  const rows=[[-100,100],[200.25,200],[-300,300],[100,400]].map(([amount,label])=>({id:'T'+label,status:'completed',date:'2026-11-01',processedDate:'2026-11-20',amount,
                     originalAmount:amount,originalCurrency:'ILS',chargedAmount:amount,chargedCurrency:'ILS',description:'movement-'+label}));
                   const fixture={version:4,credits:[],checks:[],expenses:[],cash:[],cards:[],bank:{feed:{balance:1000,syncedAt:'2026-11-15',transactions:rows}},
                     creditSync:{version:4,profiles:[{profileId:'P',provider:'max',accounts:[{accountNumber:'C',txns:rows}]}],cardMappings:{'P:C':{included:true}}}};
@@ -22,12 +22,18 @@ for app in ('kupa', 'orders'):
                   const scope=document.querySelector('__SELECTOR__').closest('[data-amount-selection]');
                   const selectionTotal=()=>scope.querySelector('[data-amount-selection-total]');
                   const ctrlClick=cell=>cell.dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}));
-                  const checkTotal=amount=>check(Number(selectionTotal().querySelector('bdi').textContent.replace(/[^\d.-]/g,''))===amount,'wrong selected amount');
+                  const checkTotal=amount=>{
+                    const total=selectionTotal().querySelector('bdi');
+                    check(Number(total.textContent.replace(/[^\d.-]/g,''))===Math.abs(amount),'wrong selected amount: '+total.textContent);
+                    const [red,green]=getComputedStyle(total).color.match(/\d+/g).map(Number);
+                    check(amount===0?getComputedStyle(total).color===getComputedStyle(selectionTotal()).color:
+                      amount>0?green>red:red>green,'wrong total color: '+getComputedStyle(total).color);
+                  };
                   const movement=label=>[...scope.querySelectorAll('tbody tr')].find(row=>row.textContent.includes('movement-'+label));
                   const isBank='__KIND__'==='bank';
                   const chargeCell=row=>row.querySelector('.credit-detail-charge [data-amount-agorot]');
                   const first=isBank?movement(100).querySelector('td.debit'):chargeCell(movement(100));
-                  const second=isBank?movement(200).querySelector('td.credit'):chargeCell(movement(300));
+                  const second=isBank?movement(200).querySelector('td.credit'):chargeCell(movement(200));
                   check(first&&second,'missing selectable movement');
                   const selection=getSelection();
                   selection.selectAllChildren(first);
@@ -36,11 +42,15 @@ for app in ('kupa', 'orders'):
                   const copied=selection.toString();
                   check(copied.includes('200.25')&&copied.includes('300'),'table selection omitted amounts');
                   selection.removeAllRanges();
-                  ctrlClick(first);ctrlClick(second);
+                  ctrlClick(first);checkTotal(-100);
+                  const offset=isBank?movement(400).querySelector('td.credit'):chargeCell(movement(400));
+                  ctrlClick(offset);checkTotal(0);
+                  ctrlClick(offset);checkTotal(-100);
+                  ctrlClick(second);
                   check(!selectionTotal().hidden&&scope.querySelectorAll('.amount-selected').length===2,'both movements should be selected');
-                  checkTotal(isBank?300.25:Math.sign(Number(first.dataset.amountAgorot))*400);
+                  checkTotal(100.25);
                   ctrlClick(first);
-                  checkTotal(isBank?200.25:Math.sign(Number(second.dataset.amountAgorot))*300);
+                  checkTotal(200.25);
                   document.body.click();
                   check(selectionTotal().hidden&&!scope.querySelector('.amount-selected'),'normal click did not clear movement selection');
                   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));

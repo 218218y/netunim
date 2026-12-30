@@ -1,6 +1,6 @@
 import {esc} from '../../core/values.js';
 import {money} from '../../core/money.js';
-import {amountSelectionAttr} from '../../shared/amount-selection.js';
+import {debitSelectionAttr} from '../../shared/amount-selection.js';
 import {checkDateFmt} from '../../core/dates.js';
 import {CREDIT_PROVIDER_LABELS} from './credit-feed.js';
 
@@ -16,7 +16,7 @@ function creditOriginalAmountCell(row){
   else if(row.foreignCurrency&&Number.isFinite(original)&&row.originalCurrency)value=`${format(original)} ${esc(row.originalCurrency)}`;
   else if(row.source==='credit_foreign')value=`${format(row.displayAmount)} ${esc(row.displayCurrency||row.originalCurrency||'')}`;
   else {ils=row.series?.totalAmount??row.totalAmount??row.displayAmount??row.amount;value=money(ils);}
-  return `<td class="amount credit-detail-total"${amountSelectionAttr(ils)}>${value}</td>`;
+  return `<td class="amount credit-detail-total"${debitSelectionAttr(ils)}>${value}</td>`;
 }
 
 export function creditDetailRowMarkup(row,{cardBoundary=false}={}){
@@ -26,7 +26,7 @@ export function creditDetailRowMarkup(row,{cardBoundary=false}={}){
   coverage=row.coverageIncomplete===true,
   descriptionTags=`${pending?'<span class="credit-transaction-pending">ממתינה</span>':''}${foreign?'<span class="credit-transaction-fx">מט״ח</span>':''}${unknown?`<span class="credit-transaction-pending">${coverage?'כיסוי חסר':'סכום חסר'}</span>`:''}${coverage&&!unknown?'<span class="credit-transaction-pending">LKG/כיסוי חלקי</span>':''}`,
   excluded=coverage?'נתוני החברה לחודש אינם מלאים':unknown?'הסכום השקלי טרם נמסר':'לא נכלל בסה״כ ₪',
-  chargeAmount=row.amountSource==='issuer_not_billed'?'<div class="muted credit-pending-no-total">לא נכלל בחיוב לפי כאל</div>':row.includedInIlsTotal?`<div class="amount"${amountSelectionAttr(row.amount)}>${money(row.amount)}</div>`:`<div class="muted credit-pending-no-total">${excluded}</div>`,
+  chargeAmount=row.amountSource==='issuer_not_billed'?'<div class="muted credit-pending-no-total">לא נכלל בחיוב לפי כאל</div>':row.includedInIlsTotal?`<div class="amount"${debitSelectionAttr(row.amount)}>${money(row.amount)}</div>`:`<div class="muted credit-pending-no-total">${excluded}</div>`,
   estimateLabels={issuer_next_charge:'משוער לפי מועד החיוב הבא',known_future_cycle:'משוער לפי מחזור עתידי ידוע',known_billing_cycle:'מועד חיוב שהושלם ממחזור ידוע',issuer_next_charge_day:'משוער לפי יום החיוב הבא מהחברה',inferred_billing_day:'משוער לפי יום החיוב ההיסטורי',bank_settlement_next_known_cycle:'הועבר למחזור הידוע הבא לאחר פירעון בבנק',unassigned_after_bank_settlement:'המחזור הקודם נפרע בבנק · אין מועד אמין למחזור הבא',unassigned:'מחזור לא ודאי · אין מועד חיוב מספיק'},
   estimatedDate=!['authoritative','manual'].includes(String(row.billingDateConfidence||'')),
   estimate=estimatedDate?`<small class="credit-pending-estimate">${esc(estimateLabels[row.chargeDateSource]||'מועד חיוב משוער')}${pending&&row.pendingFresh===false?' · נתון קודם':''}</small>`:'',

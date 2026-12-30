@@ -13,6 +13,11 @@ export function amountSelectionAttr(value) {
   return Number.isSafeInteger(agorot) ? ` data-amount-agorot="${agorot}" title="Ctrl + לחיצה להוספה לסכום או להסרה ממנו"` : '';
 }
 
+// Debit columns and card statements use positive values for charges.
+export function debitSelectionAttr(value) {
+  return value == null || value === '' ? '' : amountSelectionAttr(-Number(value));
+}
+
 export function amountSelectionTotalMarkup({floating = false} = {}) {
   return `<div class="amount-selection-total${floating ? ' amount-selection-floating' : ''}" data-amount-selection-total role="status" aria-atomic="true" hidden><span></span><strong>סה״כ מסומן <bdi dir="ltr"></bdi></strong></div>`;
 }
@@ -48,6 +53,11 @@ export function handleAmountSelectionClick(event) {
   let agorot = 0;
   for (const amount of selected) agorot += Number(amount.dataset.amountAgorot);
   bar.querySelector('span').textContent = selected.length === 1 ? 'תא אחד נבחר' : `נבחרו ${selected.length} תאים`;
-  bar.querySelector('bdi').textContent = money.format(agorot / 100);
+  const total = bar.querySelector('bdi');
+  const direction = agorot < 0 ? 'חובה' : agorot > 0 ? 'זכות' : 'מאוזן';
+  total.dataset.sign = Math.sign(agorot);
+  total.textContent = money.format(Math.abs(agorot) / 100);
+  total.title = direction;
+  bar.setAttribute('aria-label', `סה״כ מסומן ${direction} ${total.textContent}`);
   bar.hidden = false;
 }

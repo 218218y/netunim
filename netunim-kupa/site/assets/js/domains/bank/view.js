@@ -206,9 +206,9 @@ function bankTransactionsTableMarkup(feed,role){
   const body=rows.map((row,index)=>{
     const searchId=bankTransactionIdentity(row,role,searchIndexes.get(row)??index);
     const amount=readBankMoney(row.amount),balanceAfter=readBankMoney(row.balanceAfter),when=row.date||row.processedDate,valueDate=row.processedDate&&row.processedDate!==row.date?bankDateLabel(row.processedDate):'',activeMissing=mode==='history'&&bankMissingActive(row);
-    const debit=amount<0?-amount:null,credit=amount>=0?amount:null;
+    const debit=amount<0?amount:null,credit=amount>=0?amount:null;
     const amountCells=amount===null?'<td colspan="2" class="bank-transaction-money unknown">סכום לא ידוע</td>':
-      `<td class="bank-transaction-money debit"${amountSelectionAttr(debit)}>${debit===null?'':moneyWithCents(debit)}</td>
+      `<td class="bank-transaction-money debit"${amountSelectionAttr(debit)}>${debit===null?'':moneyWithCents(-debit)}</td>
       <td class="bank-transaction-money credit"${amountSelectionAttr(credit)}>${credit===null?'':moneyWithCents(credit)}</td>`;
     return `<tr class="${row.status==='pending'?'pending ':''}${activeMissing?'bank-transaction-missing active':''}" data-bank-search-id="${esc(searchId)}"><td class="bank-transaction-date"><b>${esc(bankDateLabel(when))}</b>${valueDate?`<small>ערך ${esc(valueDate)}</small>`:''}</td><td class="bank-transaction-description"><div><b>${esc(row.description||'תנועת בנק')}</b>${row.status==='pending'?'<span class="bank-transaction-pending">ממתינה</span>':''}${activeMissing?'<span class="bank-transaction-missing-badge">דורש בדיקה</span>':''}</div>${row.memo?`<small>${esc(row.memo)}</small>`:''}${activeMissing?bankMissingDetailMarkup(row):''}${bankSenderAccountMarkup(row)}${bankCreditSettlementDetailsMarkup(row,creditIdentities.get(row))}${bankChequeDetailsMarkup(row)}</td>
       ${amountCells}<td class="bank-transaction-money balance-after">${balanceAfter===null?'—':money(balanceAfter)}</td></tr>`;
