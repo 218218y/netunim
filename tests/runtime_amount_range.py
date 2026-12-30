@@ -29,6 +29,13 @@ for app in ('kupa', 'orders'):
                   const first=isBank?movement(100).querySelector('td.debit'):chargeCell(movement(100));
                   const second=isBank?movement(200).querySelector('td.credit'):chargeCell(movement(300));
                   check(first&&second,'missing selectable movement');
+                  const selection=getSelection();
+                  selection.selectAllChildren(first);
+                  check(selection.toString().includes('100'),'cannot select an individual amount');
+                  selection.selectAllChildren(first.closest('tbody'));
+                  const copied=selection.toString();
+                  check(copied.includes('200.25')&&copied.includes('300'),'table selection omitted amounts');
+                  selection.removeAllRanges();
                   ctrlClick(first);ctrlClick(second);
                   check(!selectionTotal().hidden&&scope.querySelectorAll('.amount-selected').length===2,'both movements should be selected');
                   checkTotal(isBank?300.25:Math.sign(Number(first.dataset.amountAgorot))*400);

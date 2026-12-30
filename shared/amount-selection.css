@@ -1,4 +1,4 @@
-[data-amount-agorot]{cursor:cell;user-select:none}
+[data-amount-agorot]{cursor:text;-webkit-user-select:text;user-select:text}
 [data-amount-agorot].amount-selected{background:#e2f2ff!important;outline:2px solid #246b98;outline-offset:-2px}
 .amount-selection-total:not([hidden]){
   display:flex;flex:none;align-items:center;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;
