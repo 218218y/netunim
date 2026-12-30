@@ -408,5 +408,10 @@
     "version": "20261221090000",
     "name": "morning_multiple_bank_sources",
     "sha256": "7d07523ee5057fb52e6bfe4eddb33fd7547b652a185fc8ecef49dcb72a3c36c1"
+  },
+  {
+    "version": "20261230180000",
+    "name": "bank_instant_credit_clipped_name",
+    "sha256": "696fbfed5bef1dde0cb88d8c5400791fb23a0f1f553b0374636c352a4006faeb"
   }
 ]

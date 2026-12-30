@@ -777,6 +777,12 @@ begin
                 and (
                   split_part(v_party_norm,' ',1)='מ'||split_part(hints.pending_party_norm,' ',1)
                   or split_part(hints.pending_party_norm,' ',1)='מ'||split_part(v_party_norm,' ',1)
+                  or (
+                    length(split_part(hints.pending_party_norm,' ',1))-length(split_part(v_party_norm,' ',1)) between 1 and 3
+                    and split_part(hints.pending_party_norm,' ',1) collate "C" ~ '^[א-ת]+$'
+                    and split_part(v_party_norm,' ',1) collate "C" ~ '^[א-ת]{4,}$'
+                    and right(split_part(hints.pending_party_norm,' ',1),length(split_part(v_party_norm,' ',1)))=split_part(v_party_norm,' ',1)
+                  )
                 )
               )
             )

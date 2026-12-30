@@ -55,8 +55,19 @@ def run(db):
             + " and account_role='business'"
         ))
 
-    # Actual incident: a single prefixed surname on the pending representation;
-    # identical amount, balance, bank day, direction and nine-digit account suffix.
+    # Keep the previous single-mem variant working in both directions.
+    snapshot('prefix-mem', [pending])
+    snapshot('prefix-mem', [completed])
+    assert len(archive('prefix-mem')) == 1
+    assert db.sql("select netunim_internal.bank_instant_credit_name_prefix_variant("
+                  "'פלוני דנה ויעל','מפלוני דנה ויעל')").strip() == 't'
+
+    # The bank clips the beginning of the first word on settlement. Reproduce
+    # the change with synthetic names, a trailing comma and a changed reference.
+    pending.update(partyName='ברגבעה תמר ויובל', messageDetail='020-570-000123456,',
+                   memo='המבצע: ברגבעה תמר ויובל עבור: 020-570-000123456,')
+    completed.update(partyName='גבעה תמר ויובל',
+                     memo='המבצע: גבעה תמר ויובל עבור: תודה רבה מח-ן:000123456')
     snapshot('prefix-observed', [pending])
     original = archive('prefix-observed')[0]['id']
     snapshot('prefix-observed', [completed])
@@ -94,7 +105,12 @@ def run(db):
 
     # A prefix variation alone must never outrank conflicting financial facts.
     for label, changes in (
-        ('unrelated-name', {'partyName': 'מפלוני דנה ושמואל'}),
+        ('changed-tail', {'partyName': 'ברגבעה תמר ויוסף'}),
+        ('changed-first', {'partyName': 'ברגבוה תמר ויובל'}),
+        ('too-many-clipped', {'partyName': 'אבגדגבעה תמר ויובל'}),
+        ('non-letter', {'partyName': '12גבעה תמר ויובל'}),
+        ('different-amount', {'amount': 1471}),
+        ('real-serial', {'bankSerial': '13'}),
         ('different-account', {'messageDetail': '020-570-000123457'}),
         ('different-balance', {'balanceAfter': 20001.43}),
         ('different-direction', {'activityTypeCode': 2}),
@@ -108,6 +124,12 @@ def run(db):
         rows = archive(account)
         assert len(rows) == 2, (label, rows)
         assert sorted(row['presence'] for row in rows) == ['missing', 'present'], (label, rows)
+
+    for prefix in ('ב', 'אבר'):
+        account = 'prefix-length-' + str(len(prefix))
+        snapshot(account, [{**pending, 'partyName': prefix + completed['partyName']}])
+        snapshot(account, [completed])
+        assert len(archive(account)) == 1
 
     # Multiple equally plausible pending candidates: preserve review evidence.
     other = {**pending, 'mergeKey': 'pending:another', 'bankReference': '88811224'}

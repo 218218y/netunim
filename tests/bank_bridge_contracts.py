@@ -501,6 +501,16 @@ ok(new_merge.count(name_prefix_branch)==1 and new_merge.replace(name_prefix_bran
 ok('revoke all on function netunim_internal.bank_instant_credit_name_prefix_variant(text,text)' in name_prefix_sql and 'word_count<3' in name_prefix_sql and 'pending_words[2:word_count] is distinct from completed_words[2:word_count]' in name_prefix_sql, 'name-prefix matcher permits only one Hebrew mem on the first of at least three name words; internal helper is not publicly callable')
 for label,sql in [('Kupa',kupa_setup_sql),('Orders',(ROOT/'netunim-orders/supabase/setup.sql').read_text(encoding='utf-8'))]:
     ok("and b.bank_serial in ('','0')" in sql and "split_part(v_party_norm,' ',1)='מ'||split_part(hints.pending_party_norm,' ',1)" in sql and "array_length(regexp_split_to_array(v_party_norm,'[[:space:]]+'),1)>=3" in sql and "regexp_replace(v_party_norm,'^[^ ]+','')" in sql, f'{label} clean-install SQL has the same exact-facts single-prefix reconciliation policy')
+clipped_sql = (ROOT/'supabase/migrations/20261230180000_bank_instant_credit_clipped_name.sql').read_text(encoding='utf8')
+clipped_rule = clipped_sql.split('or (', 1)[1].split(');', 1)[0].strip()
+inline_rule = clipped_rule.replace('pending_words[1]', "split_part(hints.pending_party_norm,' ',1)").replace(
+    'completed_words[1]', "split_part(v_party_norm,' ',1)")
+for app in ('netunim-kupa', 'netunim-orders'):
+    directory = ROOT/app/'supabase'
+    ok((directory/'bank_instant_credit_clipped_name_v1_upgrade.sql').read_text(encoding='utf8') == clipped_sql,
+       f'{app} clipped-name upgrade matches the migration')
+    ok(' '.join(inline_rule.split()) in ' '.join((directory/'setup.sql').read_text(encoding='utf8').split()),
+       f'{app} clean install uses the same directional Hebrew clipping rule')
 cheque_image_storage_body=cheque_image_storage_sql.split('begin;',1)[1].rsplit('commit;',1)[0].strip()
 ok(cheque_image_storage_sql==kupa_cheque_image_storage_upgrade==orders_cheque_image_storage_upgrade and cheque_image_storage_body in kupa_setup_sql and cheque_image_storage_body in (ROOT/'netunim-orders/supabase/setup.sql').read_text(encoding='utf-8'), 'cheque image Storage source-of-truth: canonical migration, both operator upgrades and both clean-install setup files carry the same private bucket/RLS contract')
 ok("'bank-cheque-images','bank-cheque-images',false,5242880" in cheque_image_storage_sql and "(storage.foldername(name))[1]=(select auth.uid()::text)" in cheque_image_storage_sql and 'for update' not in cheque_image_storage_sql.lower(), 'cheque image Storage security: private 5 MiB image bucket is owner-folder scoped and immutable without UPDATE policy')
