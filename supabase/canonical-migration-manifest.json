@@ -413,5 +413,10 @@
     "version": "20261230180000",
     "name": "bank_instant_credit_clipped_name",
     "sha256": "696fbfed5bef1dde0cb88d8c5400791fb23a0f1f553b0374636c352a4006faeb"
+  },
+  {
+    "version": "20261231010000",
+    "name": "bank_atm_cash_deposit",
+    "sha256": "8b42cffb13a970b987002ffda15df075f940237e9745cb66e4bcf54996aaeec9"
   }
 ]

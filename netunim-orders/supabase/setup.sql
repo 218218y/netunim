@@ -739,6 +739,36 @@ begin
         and b.status='pending' and b.amount=v_amount
         and b.transaction_date between (v_date-interval '3 days') and (v_date+interval '3 days')
         and (
+          (
+            b.description='העברה' and v_description ~ '^הפק(דת|[.])? +מזומן *[-־] *בנקט$'
+            and v_amount>0 and b.currency='ILS' and r->>'currency'='ILS'
+            and b.activity_type_code=1 and v_activity=1
+            and b.balance_after=v_balance
+            and b.bank_serial='0' and v_serial ~ '^[1-9][0-9]*$'
+            and v_reference ~ '^[0-9]{4}$' and v_reference<>'0000'
+            and b.bank_reference=v_reference||'0'
+            and (b.processed_date at time zone 'Asia/Jerusalem')::date=(v_date at time zone 'Asia/Jerusalem')::date
+            and (v_processed at time zone 'Asia/Jerusalem')::date=(v_date at time zone 'Asia/Jerusalem')::date
+            and (b.transaction_date at time zone 'Asia/Jerusalem')::date<=(v_date at time zone 'Asia/Jerusalem')::date
+            and not b.cheque and (r->>'cheque')::boolean=false
+            and nullif(b.check_details,'null'::jsonb) is null and r->>'checkDetails' is null
+            and nullif(b.credit_settlement_details,'null'::jsonb) is null and r->>'creditSettlementDetails' is null
+            and r->>'senderAccount' is null
+            and coalesce(b.party_name,'')='' and v_party_name=''
+            and coalesce(b.message_detail,'')='' and coalesce(r->>'messageDetail','')=''
+            -- The four-digit reference can repeat. Refuse competing final rows
+            -- with the same amount and running balance, regardless of order.
+            and not exists (
+              select 1 from jsonb_array_elements(p_transactions) other(value)
+              where other.value->>'mergeKey'<>r->>'mergeKey'
+                and other.value->>'status' is distinct from 'pending'
+                and nullif(other.value->>'amount','')::numeric=v_amount
+                and nullif(other.value->>'balanceAfter','')::numeric=v_balance
+                and (nullif(other.value->>'date','')::timestamptz at time zone 'Asia/Jerusalem')::date
+                    =(v_date at time zone 'Asia/Jerusalem')::date
+            )
+          )
+          or
           (v_reference not in ('','0') and b.bank_reference=v_reference
             and (v_activity is null or b.activity_type_code is null or b.activity_type_code=v_activity))
           or

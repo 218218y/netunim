@@ -7,6 +7,7 @@ from morning_schema_contract import assert_morning_schema_contract
 from check_bank_reconciliation import run as check_bank_reconciliation
 from check_bank_items import run as check_bank_items
 from bank_aggregate_cheque_transition import run as bank_aggregate_cheque_transition
+from bank_atm_cash_deposit import run as bank_atm_cash_deposit
 from bank_instant_credit_name_prefix import run as bank_instant_credit_name_prefix
 from check_notification_retention import run as check_notification_retention
 from notes_workbook_delete import run as notes_workbook_delete
@@ -110,6 +111,13 @@ name_prefix_clause = """              or (
                   hints.pending_party_norm,v_party_norm)
               )
 """
+atm_sql = (ROOT/'supabase/migrations/20261231010000_bank_atm_cash_deposit.sql').read_text(encoding='utf8')
+atm_clause = atm_sql.split('$atm$')[1]
+assert candidate_definition.count(atm_clause) == 1
+for app in ('netunim-kupa', 'netunim-orders'):
+    base = ROOT/app/'supabase'
+    assert (base/'bank_atm_cash_deposit_v1_upgrade.sql').read_text(encoding='utf8') == atm_sql
+    assert (base/'setup.sql').read_text(encoding='utf8').count(atm_clause) == 1
 if name_prefix_pending:
     assert candidate_definition.count(name_prefix_clause) == 1, \
         'the new prefix reconciliation must add exactly one narrowly guarded name identity branch'
@@ -118,6 +126,8 @@ if bank_migration_pending:
         'instant-credit migration did not replace the reviewed merge function body'
 else:
     def without_pending_upgrade_fragments(definition, *, expect_batch_completion=False, expect_insert_identity=False):
+        if any(row['name'] == 'bank_atm_cash_deposit' for row in receipt_pending):
+            definition = definition.replace(atm_clause, '', 1)
         if sender_account_pending:
             definition=definition.replace(',credit_settlement_details,sender_account)',',credit_settlement_details)')
             definition=definition.replace(",nullif(r->'senderAccount','null'::jsonb))",")")
@@ -331,6 +341,8 @@ with IsolatedPostgres(schema_files=all_files) as db:
     authorization(db)
     notes_workbook_delete(db)
     notes_workbook_delete(db, "orders")
+
+bank_atm_cash_deposit()
 
 with IsolatedPostgres(schema_files=all_files) as db:
     check_bank_reconciliation(db)
